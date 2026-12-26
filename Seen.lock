@@ -1,9 +1,9 @@
 version = 2
-manifest_sha256 = "9bbbb9179d2274c01345965a6dc80f4226bc06e6b18894028ee44e81b898e2e9"
+manifest_sha256 = "7447da0a64aaa1d17e4092350ce6cf06e2c9186ae008dbb616deaf06792dee03"
 
 [root]
 name = "seen_render"
-version = "0.1.0"
+version = "0.1.1"
 
 [[root.dependencies]]
 alias = "seen_math"

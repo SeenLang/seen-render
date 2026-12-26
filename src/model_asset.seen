@@ -1,4 +1,4 @@
-import seen_math.runtime.{seen_cos, seen_sin}
+import math.math.{cos, sin}
 import seen_mem.memory.{MemView, memViewNull}
 // Reusable model asset and instance data shared by engine-backed games.
 
@@ -624,8 +624,8 @@ fun modelMat4TranslationYawScale(
     yaw: Float,
     scale: Float
 ) r: Array<Float> {
-    let cosine = seen_cos(yaw)
-    let sine = seen_sin(yaw)
+    let cosine = cos(yaw)
+    let sine = sin(yaw)
     var matrix = modelMat4Identity()
     matrix.set(0, cosine * scale)
     matrix.set(2, -sine * scale)
@@ -786,67 +786,6 @@ fun modelPrimitiveRangesValid(asset: ModelAsset) r: Int {
         if vertexIndex < 0 || vertexIndex >= vertexCount { return 0 }
     }
     return 1
-}
-
-// A clip clock moved by `delta`, wrapped when looping, else held in range.
-fun modelAnimationClipTime(time: Float, delta: Float, duration: Float, loopAnimation: Int) r: Float {
-    if duration <= 0.0 { return 0.0 }
-    var t = time + delta
-    if loopAnimation == 1 {
-        if t >= duration || t < 0.0 {
-            t = t - (t / duration).floor() * duration
-        }
-        if t >= duration { t = 0.0 }
-        return t
-    }
-    if t < 0.0 { return 0.0 }
-    if t > duration { return duration }
-    return t
-}
-
-// Moves the faded-out clip on and ends the fade once it is complete.
-fun modelAnimationAdvanceCrossfade(instance: ModelInstance, asset: ModelAsset, deltaSeconds: Float) {
-    if instance.crossfadeFromIndex < 0 { return }
-    if instance.crossfadeFromIndex >= asset.animations.length() {
-        instance.crossfadeFromIndex = -1
-        return
-    }
-    instance.crossfadeElapsed = instance.crossfadeElapsed + deltaSeconds
-    if instance.crossfadeElapsed >= instance.crossfadeDuration {
-        instance.crossfadeFromIndex = -1
-        return
-    }
-    let fromClip = asset.animations.get(instance.crossfadeFromIndex)
-    instance.crossfadeFromTime = modelAnimationClipTime(
-        instance.crossfadeFromTime,
-        deltaSeconds * instance.crossfadeFromSpeed,
-        fromClip.duration,
-        instance.crossfadeFromLoop)
-}
-
-fun modelAnimationAdvance(instance: ModelInstance, asset: ModelAsset, deltaSeconds: Float) {
-    if instance.animationIndex < 0 { return }
-    if instance.animationIndex >= asset.animations.length() { return }
-    modelAnimationAdvanceCrossfade(instance, asset, deltaSeconds)
-    let clip = asset.animations.get(instance.animationIndex)
-    if clip.duration <= 0.0 {
-        instance.animationTime = 0.0
-        let _ = modelAnimationEvaluate(instance, asset)
-        return
-    }
-    instance.animationTime = instance.animationTime + deltaSeconds * instance.animationSpeed
-    if instance.loopAnimation == 1 {
-        while instance.animationTime >= clip.duration {
-            instance.animationTime = instance.animationTime - clip.duration
-        }
-        while instance.animationTime < 0.0 {
-            instance.animationTime = instance.animationTime + clip.duration
-        }
-    } else {
-        if instance.animationTime < 0.0 { instance.animationTime = 0.0 }
-        if instance.animationTime > clip.duration { instance.animationTime = clip.duration }
-    }
-    let _ = modelAnimationEvaluate(instance, asset)
 }
 
 fun modelAssetRebuildGpuVertices(asset: ModelAsset) r: Int {
