@@ -1,3 +1,4 @@
+import seen_mem.memory.{MemView, memViewAlloc, memViewAt, memViewFree, memViewNull}
 // VP8 frame decoding through libvpx (E11), and the packed I420 layout the
 // engine uploads as one R8 texture: the luma plane (width x height), then
 // the U plane and the V plane, each laid out linearly in rows of `width`

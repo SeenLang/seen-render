@@ -1,3 +1,4 @@
+import seen_mem.memory.{MemView, memViewNull}
 // Reusable model asset and instance data shared by engine-backed games.
 
 let HMODEL_VERTEX_FLOATS_LEGACY = 20

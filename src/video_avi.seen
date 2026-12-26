@@ -1,3 +1,4 @@
+import seen_mem.memory.{MemView, memViewAlloc, memViewFree, memViewNull}
 // AVI container reading for in-engine films (E11): the header of a VP8 +
 // Vorbis AVI, an index of its movi chunks, and reads of one chunk at a time
 // from disk. Parsing works on byte arrays so it tests without files.

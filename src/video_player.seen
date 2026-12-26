@@ -1,3 +1,4 @@
+import seen_mem.memory.{MemView, memViewAlloc, memViewFree, memViewNull}
 // In-engine film playback (E11): VP8 video and Vorbis audio from an AVI.
 // Audio is decoded a little ahead into a fed mixer voice, whose playback
 // position is the clock; without audio (or once it ends) the clock runs on
