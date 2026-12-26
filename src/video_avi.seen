@@ -1,0 +1,334 @@
+// AVI container reading for in-engine films (E11): the header of a VP8 +
+// Vorbis AVI, an index of its movi chunks, and reads of one chunk at a time
+// from disk. Parsing works on byte arrays so it tests without files.
+
+extern fun fopen(path: Int, mode: Int) r: Int
+extern fun fread(ptr: Int, size: Int, count: Int, file: Int) r: Int
+extern fun fseek(file: Int, offset: Int, whence: Int) r: Int32
+extern fun fclose(file: Int) r: Int32
+
+// FourCC "VP80", and the WAVE format tag ffmpeg and others write for Vorbis
+// in AVI with Xiph-laced headers in the extra data ('Vo').
+let AVI_FOURCC_VP80 = 808996950
+let AVI_WAVE_FORMAT_VORBIS = 22127
+let AVI_STREAM_VIDEO = 0
+let AVI_STREAM_AUDIO = 1
+let AVI_SCRATCH_BYTES = 65536
+// The most hdrl bytes read; real headers are a few kilobytes plus JUNK.
+let AVI_MAX_HEADER_BYTES = 1048576
+
+fun aviU16(bytes: Array<Int>, o: Int) r: Int {
+    return bytes.get(o) + bytes.get(o + 1) * 256
+}
+
+fun aviU32(bytes: Array<Int>, o: Int) r: Int {
+    return bytes.get(o) + bytes.get(o + 1) * 256 + bytes.get(o + 2) * 65536 + bytes.get(o + 3) * 16777216
+}
+
+fun aviTag(bytes: Array<Int>, o: Int, text: String) r: Bool {
+    if o < 0 || o + 4 > bytes.length() { return false }
+    for i in 0..4 {
+        if bytes.get(o + i) != text.byteAt(i) { return false }
+    }
+    return true
+}
+
+fun aviSlice(bytes: Array<Int>, start: Int, count: Int) r: Array<Int> {
+    var out = Array<Int>()
+    var end = start + count
+    if end > bytes.length() { end = bytes.length() }
+    var i = start
+    while i < end {
+        out.push(bytes.get(i))
+        i = i + 1
+    }
+    return out
+}
+
+class AviInfo {
+    var valid: Bool
+    var width: Int
+    var height: Int
+    // Frame rate as rate / scale frames per second.
+    var frameRate: Int
+    var frameScale: Int
+    var videoFrames: Int
+    var videoStream: Int
+    var videoFourcc: Int
+    var audioStream: Int
+    var audioFormat: Int
+    var audioChannels: Int
+    var audioRate: Int
+    var audioExtra: Array<Int>
+
+    static fun empty() r: AviInfo {
+        return AviInfo {
+            valid: false, width: 0, height: 0, frameRate: 0, frameScale: 1, videoFrames: 0,
+            videoStream: -1, videoFourcc: 0, audioStream: -1, audioFormat: 0, audioChannels: 0,
+            audioRate: 0, audioExtra: Array<Int>()
+        }
+    }
+
+    fun framesPerSecond() r: Float {
+        if this.frameScale <= 0 || this.frameRate <= 0 { return 0.0 }
+        return (this.frameRate as Float) / (this.frameScale as Float)
+    }
+
+    fun hasVp8() r: Bool {
+        return this.videoStream >= 0 && this.videoFourcc == AVI_FOURCC_VP80
+    }
+
+    fun hasVorbis() r: Bool {
+        return this.audioStream >= 0 && this.audioFormat == AVI_WAVE_FORMAT_VORBIS
+    }
+}
+
+// Parses the body of the hdrl LIST (the bytes after "hdrl"). Streams are
+// numbered in order; the first video and the first audio stream are used.
+fun aviParseHeaderList(body: Array<Int>) r: AviInfo {
+    var info = AviInfo.empty()
+    var o = 0
+    var stream = -1
+    var streamType = 0
+    while o + 8 <= body.length() {
+        let size = aviU32(body, o + 4)
+        let start = o + 8
+        if aviTag(body, o, "LIST") && aviTag(body, start, "strl") {
+            stream = stream + 1
+            streamType = -1
+            // Walk into the stream list.
+            o = start + 4
+        } else {
+            if aviTag(body, o, "strh") && size >= 36 {
+                if aviTag(body, start, "vids") && info.videoStream < 0 {
+                    streamType = AVI_STREAM_VIDEO
+                    info.videoStream = stream
+                    info.videoFourcc = aviU32(body, start + 4)
+                    info.frameScale = aviU32(body, start + 20)
+                    info.frameRate = aviU32(body, start + 24)
+                    info.videoFrames = aviU32(body, start + 32)
+                } else if aviTag(body, start, "auds") && info.audioStream < 0 {
+                    streamType = AVI_STREAM_AUDIO
+                    info.audioStream = stream
+                } else {
+                    streamType = -1
+                }
+            }
+            if aviTag(body, o, "strf") {
+                if streamType == AVI_STREAM_VIDEO && size >= 20 {
+                    info.width = aviU32(body, start + 4)
+                    var h = aviU32(body, start + 8)
+                    // A negative (top-down) height is stored as two's complement.
+                    if h >= 2147483648 { h = 4294967296 - h }
+                    info.height = h
+                    // biCompression names the codec when strh's handler is blank.
+                    if info.videoFourcc == 0 { info.videoFourcc = aviU32(body, start + 16) }
+                }
+                if streamType == AVI_STREAM_AUDIO && size >= 16 {
+                    info.audioFormat = aviU16(body, start)
+                    info.audioChannels = aviU16(body, start + 2)
+                    info.audioRate = aviU32(body, start + 4)
+                    if size >= 18 {
+                        let extra = aviU16(body, start + 16)
+                        if 18 + extra <= size { info.audioExtra = aviSlice(body, start + 18, extra) }
+                    }
+                }
+            }
+            o = start + size + (size % 2)
+        }
+    }
+    info.valid = info.videoStream >= 0 && info.width > 0 && info.height > 0
+    return info
+}
+
+// Splits Xiph-laced extra data (a count byte, then all but the last size
+// in 255-runs) into packets; empty when it is malformed.
+fun aviXiphLacing(extra: Array<Int>) r: Array<Array<Int>> {
+    var packets = Array<Array<Int>>()
+    if extra.length() < 1 { return packets }
+    let count = extra.get(0) + 1
+    var sizes = Array<Int>()
+    var o = 1
+    var total = 0
+    for k in 0..count - 1 {
+        var size = 0
+        while o < extra.length() && extra.get(o) == 255 {
+            size = size + 255
+            o = o + 1
+        }
+        if o >= extra.length() { return packets }
+        size = size + extra.get(o)
+        o = o + 1
+        sizes.push(size)
+        total = total + size
+    }
+    let last = extra.length() - o - total
+    if last < 0 { return packets }
+    sizes.push(last)
+    for k in 0..count {
+        packets.push(aviSlice(extra, o, sizes.get(k)))
+        o = o + sizes.get(k)
+    }
+    return packets
+}
+
+// Stream number of a movi chunk id ("00dc" -> 0, "01wb" -> 1), or -1.
+fun aviChunkStream(a: Int, b: Int) r: Int {
+    if a < 48 || a > 57 || b < 48 || b > 57 { return -1 }
+    return (a - 48) * 10 + (b - 48)
+}
+
+// One stream's chunks in file order: data offsets and sizes.
+class AviTrack {
+    var offsets: Array<Int>
+    var sizes: Array<Int>
+
+    static fun new() r: AviTrack {
+        return AviTrack { offsets: Array<Int>(), sizes: Array<Int>() }
+    }
+
+    fun count() r: Int {
+        return this.offsets.length()
+    }
+}
+
+class AviFile {
+    var file: Int
+    var scratch: MemView
+    var info: AviInfo
+    var video: AviTrack
+    var audio: AviTrack
+
+    static fun closed() r: AviFile {
+        return AviFile {
+            file: 0, scratch: memViewNull(), info: AviInfo.empty(),
+            video: AviTrack.new(), audio: AviTrack.new()
+        }
+    }
+
+    fun isOpen() r: Bool {
+        return this.file != 0
+    }
+}
+
+fun aviFileSeek(file: Int, offset: Int) r: Bool {
+    if file == 0 || offset < 0 { return false }
+    var result = -1
+    unsafe { result = fseek(file, offset, 0 as Int32) as Int }
+    return result == 0
+}
+
+// Reads `count` bytes at `offset` into `into` (from its start); returns the
+// bytes read.
+fun aviFileReadInto(file: Int, offset: Int, count: Int, into: MemView) r: Int {
+    if count <= 0 { return 0 }
+    into.checkRange(0, count)
+    if not aviFileSeek(file, offset) { return 0 }
+    var got = 0
+    // into holds count bytes (checked above).
+    unsafe { got = fread(into.address, 1, count, file) }
+    return got
+}
+
+fun aviFileReadBytes(avi: AviFile, offset: Int, count: Int) r: Array<Int> {
+    var bytes = Array<Int>()
+    var done = 0
+    while done < count {
+        var want = count - done
+        if want > avi.scratch.size { want = avi.scratch.size }
+        let got = aviFileReadInto(avi.file, offset + done, want, avi.scratch)
+        for i in 0..got { bytes.push(avi.scratch.loadU8(i)) }
+        if got < want { return bytes }
+        done = done + got
+    }
+    return bytes
+}
+
+// Opens an AVI and indexes its movi chunks (walking chunk headers; LIST
+// "rec " groups are entered). Returns a closed file when it is not a
+// readable AVI with a video stream.
+fun aviOpen(path: String) r: AviFile {
+    var avi = AviFile.closed()
+    var file = 0
+    unsafe { file = fopen(path.toCString() as Int, "rb".toCString() as Int) }
+    if file == 0 { return avi }
+    avi.file = file
+    avi.scratch = memViewAlloc(AVI_SCRATCH_BYTES)
+    if avi.scratch.isNull() {
+        aviClose(avi)
+        return avi
+    }
+    let riff = aviFileReadBytes(avi, 0, 12)
+    if riff.length() < 12 || not aviTag(riff, 0, "RIFF") || not aviTag(riff, 8, "AVI ") {
+        aviClose(avi)
+        return avi
+    }
+    let riffEnd = 8 + aviU32(riff, 4)
+    var o = 12
+    var moviStart = -1
+    var moviEnd = -1
+    while o + 12 <= riffEnd && moviStart < 0 {
+        let head = aviFileReadBytes(avi, o, 12)
+        if head.length() < 12 { o = riffEnd } else {
+            let size = aviU32(head, 4)
+            if aviTag(head, 0, "LIST") && aviTag(head, 8, "hdrl") && size - 4 <= AVI_MAX_HEADER_BYTES {
+                avi.info = aviParseHeaderList(aviFileReadBytes(avi, o + 12, size - 4))
+            }
+            if aviTag(head, 0, "LIST") && aviTag(head, 8, "movi") {
+                moviStart = o + 12
+                moviEnd = o + 8 + size
+            }
+            o = o + 8 + size + (size % 2)
+        }
+    }
+    if not avi.info.valid || moviStart < 0 {
+        aviClose(avi)
+        return avi
+    }
+    let videoStream = avi.info.videoStream
+    let audioStream = avi.info.audioStream
+    var c = moviStart
+    while c + 8 <= moviEnd {
+        let head = aviFileReadBytes(avi, c, 12)
+        if head.length() < 8 { c = moviEnd } else {
+            let size = aviU32(head, 4)
+            if aviTag(head, 0, "LIST") {
+                c = c + 12
+            } else {
+                let stream = aviChunkStream(head.get(0), head.get(1))
+                if stream == videoStream {
+                    avi.video.offsets.push(c + 8)
+                    avi.video.sizes.push(size)
+                } else if stream == audioStream && size > 0 {
+                    avi.audio.offsets.push(c + 8)
+                    avi.audio.sizes.push(size)
+                }
+                c = c + 8 + size + (size % 2)
+            }
+        }
+    }
+    return avi
+}
+
+// Reads chunk `index` of a track into `into` (from its start); returns its
+// size, or -1 when it does not fit or cannot be read.
+fun aviReadChunk(avi: AviFile, track: AviTrack, index: Int, into: MemView) r: Int {
+    if index < 0 || index >= track.count() { return -1 }
+    let size = track.sizes.get(index)
+    if size > into.size { return -1 }
+    if size == 0 { return 0 }
+    if aviFileReadInto(avi.file, track.offsets.get(index), size, into) != size { return -1 }
+    return size
+}
+
+fun aviClose(avi: AviFile) {
+    if avi.file != 0 {
+        unsafe { let _ = fclose(avi.file) }
+        avi.file = 0
+    }
+    if not avi.scratch.isNull() {
+        // The file holds the only view of its scratch block.
+        unsafe { memViewFree(avi.scratch) }
+        avi.scratch = memViewNull()
+    }
+}

@@ -14,7 +14,10 @@ modules = [
     "src/model_animation.seen",
     "src/model_format.seen",
     "src/model_texture.seen",
-    "src/model_renderer.seen"
+    "src/model_renderer.seen",
+    "src/video_avi.seen",
+    "src/video_player.seen",
+    "src/video_vp8.seen"
 ]
 license = "Apache-2.0"
 repository = "https://github.com/SeenLang/seen-render"

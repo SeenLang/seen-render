@@ -1,25 +1,17 @@
-import model_asset.{HMODEL_GPU_VERTEX_FLOATS, HMODEL_TEXTURE_FORMAT_JPEG_SRGB, HMODEL_TEXTURE_FORMAT_JPEG_UNORM, HMODEL_TEXTURE_FORMAT_PNG_SRGB, HMODEL_TEXTURE_FORMAT_RGBA8_SRGB, HMODEL_TEXTURE_FORMAT_RGBA8_UNORM, ModelAsset, ModelInstance, ModelPoseNode, ModelSkinPose, ModelTexture}
-import model_texture.{modelDecodeJpegTexture, modelDecodePngTexture}
-import seen_mem.memory.{MemView, memViewFree, memViewNull}
-import seen_vk.buffer.{BufferUsage, GpuBuffer, VK_BUF_MEMORY_PROPERTY_HOST_COHERENT_BIT, VK_BUF_MEMORY_PROPERTY_HOST_VISIBLE_BIT}
-import seen_vk.image.{Sampler, VK_IMG_FORMAT_R8G8B8A8_SRGB, VK_IMG_FORMAT_R8G8B8A8_UNORM, VK_IMG_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMG_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, VK_IMG_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT, VK_IMG_SAMPLER_ADDRESS_MODE_REPEAT, VulkanImage}
-import seen_vk.runtime.{VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, hearton_seen_vk_allocate_descriptor_set, hearton_seen_vk_begin_command_buffer, hearton_seen_vk_create_descriptor_pool_arrays, hearton_seen_vk_create_descriptor_set_layout_arrays, hearton_seen_vk_device_wait_idle, hearton_seen_vk_end_command_buffer, hearton_seen_vk_update_descriptor_set_image, seen_vk_allocate_single_command_buffer, seen_vk_cmd_copy_buffer_to_image, seen_vk_destroy_descriptor_pool, seen_vk_destroy_descriptor_set_layout, seen_vk_free_single_command_buffer, seen_vk_queue_submit_with_wait_stage}
-
-import math.math.{sin, cos, sqrt}
 // GPU resources and instance storage for reusable HMDL model assets.
 
-pub let MODEL_GPU_VERTEX_BYTES = HMODEL_GPU_VERTEX_FLOATS * 4
-pub let MODEL_GPU_INDEX_BYTES = 4
-pub let MODEL_ANIMATION_FRAME_BUFFERS = 2
-pub let MODEL_TEXTURE_DESCRIPTOR_TYPE = 1
-pub let MODEL_TEXTURE_DESCRIPTOR_STAGE_FRAGMENT = 16
-pub let MODEL_TEXTURE_BINDING_COUNT = 5
-pub let MODEL_TEXTURE_DESCRIPTOR_SET_CAPACITY = 4097
-pub let MODEL_TEXTURE_DESCRIPTOR_CAPACITY =
+let MODEL_GPU_VERTEX_BYTES = HMODEL_GPU_VERTEX_FLOATS * 4
+let MODEL_GPU_INDEX_BYTES = 4
+let MODEL_ANIMATION_FRAME_BUFFERS = 2
+let MODEL_TEXTURE_DESCRIPTOR_TYPE = 1
+let MODEL_TEXTURE_DESCRIPTOR_STAGE_FRAGMENT = 16
+let MODEL_TEXTURE_BINDING_COUNT = 5
+let MODEL_TEXTURE_DESCRIPTOR_SET_CAPACITY = 4097
+let MODEL_TEXTURE_DESCRIPTOR_CAPACITY =
     MODEL_TEXTURE_DESCRIPTOR_SET_CAPACITY * MODEL_TEXTURE_BINDING_COUNT
-pub let MODEL_TEXTURE_MAX_ANISOTROPY = 8
+let MODEL_TEXTURE_MAX_ANISOTROPY = 8
 
-pub class ModelGpuTexture {
+class ModelGpuTexture {
     var image: VulkanImage
     var sampler: Sampler
     var descriptorSet: Int
@@ -82,7 +74,7 @@ pub class ModelGpuTexture {
     }
 }
 
-pub class ModelGpuResource {
+class ModelGpuResource {
     var asset: ModelAsset
     var vertexBuffer: GpuBuffer
     var indexBuffer: GpuBuffer
@@ -114,7 +106,7 @@ pub class ModelGpuResource {
     }
 }
 
-pub class ModelInstanceGpuResource {
+class ModelInstanceGpuResource {
     var vertexBuffers: Array<GpuBuffer>
     // Persistent mappings of vertexBuffers, one per buffer.
     var mappedPtrs: Array<MemView>
@@ -138,7 +130,7 @@ pub class ModelInstanceGpuResource {
     }
 }
 
-pub class ModelRendererState {
+class ModelRendererState {
     var failedUploadNames: Array<String>
     var failedUploadRetryFrames: Array<Int>
     var resources: Array<ModelGpuResource>
@@ -275,7 +267,7 @@ pub class ModelRendererState {
     }
 }
 
-pub fun modelTextureAddressMode(wrapMode: Int) r: Int {
+fun modelTextureAddressMode(wrapMode: Int) r: Int {
     if wrapMode == 33648 {
         return VK_IMG_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT
     }
@@ -285,7 +277,7 @@ pub fun modelTextureAddressMode(wrapMode: Int) r: Int {
     return VK_IMG_SAMPLER_ADDRESS_MODE_REPEAT
 }
 
-pub fun modelGpuUploadTexture(
+fun modelGpuUploadTexture(
     device: Int,
     physicalDevice: Int,
     commandPool: Int,
@@ -318,7 +310,7 @@ pub fun modelGpuUploadTexture(
                 return texture
             }
         } else {
-            if format == HMODEL_TEXTURE_FORMAT_PNG_SRGB {
+            if format == HMODEL_TEXTURE_FORMAT_PNG_SRGB || format == HMODEL_TEXTURE_FORMAT_PNG_UNORM {
                 if byteLength < 16 ||
                    pixels.length() != (byteLength + 3) / 4 {
                     return texture
@@ -330,7 +322,8 @@ pub fun modelGpuUploadTexture(
     }
     var gpuFormat = VK_IMG_FORMAT_R8G8B8A8_SRGB
     if format == HMODEL_TEXTURE_FORMAT_RGBA8_UNORM ||
-       format == HMODEL_TEXTURE_FORMAT_JPEG_UNORM {
+       format == HMODEL_TEXTURE_FORMAT_JPEG_UNORM ||
+       format == HMODEL_TEXTURE_FORMAT_PNG_UNORM {
         gpuFormat = VK_IMG_FORMAT_R8G8B8A8_UNORM
     }
     texture.image = VulkanImage.texture2DMipmapped(
@@ -373,7 +366,7 @@ pub fun modelGpuUploadTexture(
         mapped.storeIntsI32(0, pixels)
         uploadReady = 1
     } else {
-        if format == HMODEL_TEXTURE_FORMAT_PNG_SRGB {
+        if format == HMODEL_TEXTURE_FORMAT_PNG_SRGB || format == HMODEL_TEXTURE_FORMAT_PNG_UNORM {
             uploadReady = modelDecodePngTexture(
                 width,
                 height,
@@ -450,11 +443,11 @@ pub fun modelGpuUploadTexture(
 
 // ---- Shared textures ----
 
-pub let MODEL_SHARED_TEXTURE_META_INTS = 7
+let MODEL_SHARED_TEXTURE_META_INTS = 7
 
 // Content key of a compressed texture: two independent rolling hashes over
 // its packed bytes. Values stay well inside 63 bits.
-pub fun modelTextureContentKey(pixels: Array<Int>) r: Int {
+fun modelTextureContentKey(pixels: Array<Int>) r: Int {
     var h1 = 7
     var h2 = 11
     let count = pixels.length()
@@ -470,7 +463,7 @@ pub fun modelTextureContentKey(pixels: Array<Int>) r: Int {
     return h1 * 2147483648 + h2
 }
 
-pub fun modelTextureShareable(format: Int) r: Int {
+fun modelTextureShareable(format: Int) r: Int {
     if format == HMODEL_TEXTURE_FORMAT_JPEG_SRGB { return 1 }
     if format == HMODEL_TEXTURE_FORMAT_JPEG_UNORM { return 1 }
     if format == HMODEL_TEXTURE_FORMAT_PNG_SRGB { return 1 }
@@ -479,7 +472,7 @@ pub fun modelTextureShareable(format: Int) r: Int {
 
 // Index of an already uploaded texture with the same bytes, size, format
 // and wrap modes, or -1.
-pub fun modelFindSharedTexture(state: ModelRendererState, key: Int, source: ModelTexture) r: Int {
+fun modelFindSharedTexture(state: ModelRendererState, key: Int, source: ModelTexture) r: Int {
     let count = state.sharedTextures.length()
     var i = 0
     while i < count {
@@ -500,7 +493,7 @@ pub fun modelFindSharedTexture(state: ModelRendererState, key: Int, source: Mode
 }
 
 // The table takes ownership of texture; models hold sharedEntry() copies.
-pub fun modelRememberSharedTexture(state: ModelRendererState, key: Int, source: ModelTexture, own texture: ModelGpuTexture) {
+fun modelRememberSharedTexture(state: ModelRendererState, key: Int, source: ModelTexture, own texture: ModelGpuTexture) {
     texture.shared = 1
     state.sharedTextures.push(texture)
     state.sharedTextureMeta.push(key)
@@ -512,7 +505,7 @@ pub fun modelRememberSharedTexture(state: ModelRendererState, key: Int, source: 
     state.sharedTextureMeta.push(source.wrapT)
 }
 
-pub fun modelGpuCreateMaterialDescriptorSet(
+fun modelGpuCreateMaterialDescriptorSet(
     device: Int,
     descriptorPool: Int,
     descriptorSetLayout: Int,
@@ -544,7 +537,7 @@ pub fun modelGpuCreateMaterialDescriptorSet(
     return descriptorSet
 }
 
-pub fun modelGpuWriteTextureBinding(device: Int, descriptorSet: Int, binding: Int, texture: ModelGpuTexture) {
+fun modelGpuWriteTextureBinding(device: Int, descriptorSet: Int, binding: Int, texture: ModelGpuTexture) {
     hearton_seen_vk_update_descriptor_set_image(
         device,
         descriptorSet,
@@ -556,7 +549,7 @@ pub fun modelGpuWriteTextureBinding(device: Int, descriptorSet: Int, binding: In
     )
 }
 
-pub fun modelGpuDestroyFallbackTextures(state: ModelRendererState) {
+fun modelGpuDestroyFallbackTextures(state: ModelRendererState) {
     state.fallbackBaseColorTexture.destroy()
     state.fallbackMetallicRoughnessTexture.destroy()
     state.fallbackNormalTexture.destroy()
@@ -565,7 +558,7 @@ pub fun modelGpuDestroyFallbackTextures(state: ModelRendererState) {
     state.fallbackMaterialDescriptorSet = 0
 }
 
-pub fun modelGpuInitTextureDescriptors(
+fun modelGpuInitTextureDescriptors(
     device: Int,
     physicalDevice: Int,
     commandPool: Int,
@@ -702,7 +695,7 @@ pub fun modelGpuInitTextureDescriptors(
     return 1
 }
 
-pub fun modelGpuTextureOrFallback(
+fun modelGpuTextureOrFallback(
     textures: Array<ModelGpuTexture>,
     textureIndex: Int,
     fallback: ModelGpuTexture
@@ -716,7 +709,7 @@ pub fun modelGpuTextureOrFallback(
     return fallback
 }
 
-pub fun modelGpuUpload(
+fun modelGpuUpload(
     device: Int,
     physicalDevice: Int,
     commandPool: Int,
@@ -862,7 +855,7 @@ pub fun modelGpuUpload(
     return resource
 }
 
-pub fun modelGpuDescriptorSetForMaterial(
+fun modelGpuDescriptorSetForMaterial(
     state: ModelRendererState,
     resource: ModelGpuResource,
     materialIndex: Int
@@ -875,7 +868,7 @@ pub fun modelGpuDescriptorSetForMaterial(
     return state.fallbackMaterialDescriptorSet
 }
 
-pub fun modelGpuPrepareAnimatedInstance(
+fun modelGpuPrepareAnimatedInstance(
     device: Int,
     physicalDevice: Int,
     state: ModelRendererState,
@@ -894,11 +887,12 @@ pub fun modelGpuPrepareAnimatedInstance(
     let memoryProperties = VK_BUF_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
         VK_BUF_MEMORY_PROPERTY_HOST_COHERENT_BIT
     for frameIndex in 0..MODEL_ANIMATION_FRAME_BUFFERS {
+        // Storage too: the GPU skinning pass (E8) writes these.
         var buffer = GpuBuffer.create(
             device,
             physicalDevice,
             vertexBytes,
-            BufferUsage.vertex(),
+            BufferUsage.vertex() | VK_BUF_BUFFER_USAGE_STORAGE_BUFFER_BIT,
             memoryProperties
         )
         if buffer.isValid() == 0 {
@@ -919,7 +913,7 @@ pub fun modelGpuPrepareAnimatedInstance(
     return 1
 }
 
-pub fun modelGpuUploadAnimatedFrame(
+fun modelGpuUploadAnimatedFrame(
     state: ModelRendererState,
     instanceIndex: Int,
     frameIndex: Int
@@ -931,6 +925,11 @@ pub fun modelGpuUploadAnimatedFrame(
     if instanceResource.uploaded == 0 { return 0 }
     if frameIndex < 0 || frameIndex >= instanceResource.mappedPtrs.length() { return 0 }
     if instance.poseDirty == 0 { return 1 }
+    // A GPU-skinned instance's buffers are written by the skinning pass.
+    if instance.gpuSkinned == 1 {
+        instance.poseDirty = 0
+        return 1
+    }
     // Refresh every in-flight copy together when a new CPU pose is ready.
     // Frames between pose evaluations can then reuse their coherent buffer
     // without copying the full skinned vertex stream again.
@@ -943,7 +942,7 @@ pub fun modelGpuUploadAnimatedFrame(
     return 1
 }
 
-pub fun modelGpuVertexBufferForInstance(
+fun modelGpuVertexBufferForInstance(
     state: ModelRendererState,
     instanceIndex: Int,
     frameIndex: Int
@@ -965,7 +964,7 @@ pub fun modelGpuVertexBufferForInstance(
 
 // Per-instance vertex buffers for an asset whose vertices are written every
 // frame by the engine (cloth), skinned or not. Marks the instance dynamic.
-pub fun modelGpuPrepareDynamicInstance(
+fun modelGpuPrepareDynamicInstance(
     device: Int,
     physicalDevice: Int,
     state: ModelRendererState,
@@ -1007,7 +1006,7 @@ pub fun modelGpuPrepareDynamicInstance(
 }
 
 // Writes this frame-in-flight slot's copy of a dynamic instance's vertices.
-pub fun modelGpuWriteDynamicVertices(
+fun modelGpuWriteDynamicVertices(
     state: ModelRendererState,
     instanceIndex: Int,
     frameIndex: Int,
@@ -1023,15 +1022,15 @@ pub fun modelGpuWriteDynamicVertices(
     return 1
 }
 
-pub fun modelSrgbToLinear(c: Float) r: Float {
+fun modelSrgbToLinear(c: Float) r: Float {
     if c <= 0.04045 { return c / 12.92 }
     // ((c + 0.055) / 1.055)^2.4 without pow: x^2 * x^0.375 (within 2% of exact).
     let x = (c + 0.055) / 1.055
-    return x * x * sqrt(sqrt(x * sqrt(x)))
+    return x * x * seen_sqrt(seen_sqrt(x * seen_sqrt(x)))
 }
 
 // Average linear colour of decoded RGBA8 texels (64 x 64 samples at most).
-pub fun modelTextureMeasureAverage(texture: ModelGpuTexture, pixels: MemView, width: Int, height: Int, format: Int) {
+fun modelTextureMeasureAverage(texture: ModelGpuTexture, pixels: MemView, width: Int, height: Int, format: Int) {
     var stepX = width / 64
     var stepY = height / 64
     if stepX < 1 { stepX = 1 }

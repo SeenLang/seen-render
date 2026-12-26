@@ -1,0 +1,144 @@
+// VP8 frame decoding through libvpx (E11), and the packed I420 layout the
+// engine uploads as one R8 texture: the luma plane (width x height), then
+// the U plane and the V plane, each laid out linearly in rows of `width`
+// bytes. The UI shader's YUV mode reads that layout back
+// (hearton/shaders/ui_layer.frag.glsl).
+
+extern fun vpx_codec_vp8_dx() r: Int
+extern fun vpx_codec_dec_init_ver(ctx: Int, iface: Int, cfg: Int, flags: Int, version: Int32) r: Int32
+extern fun vpx_codec_decode(ctx: Int, data: Int, size: Int32, userPriv: Int, deadline: Int) r: Int32
+extern fun vpx_codec_get_frame(ctx: Int, iter: Int) r: Int
+extern fun vpx_codec_destroy(ctx: Int) r: Int32
+
+// VPX_DECODER_ABI_VERSION of libvpx 1.x (vpx_decoder.h: 3 + codec ABI 4 +
+// image ABI 5).
+let VP8_DECODER_ABI_VERSION = 12
+// vpx_codec_ctx_t is 56 bytes; the block also holds the frame iterator.
+let VP8_CONTEXT_BYTES = 64
+let VP8_ITER_OFFSET = 56
+// vpx_image_t fields (x86-64 layout, checked against the libvpx headers).
+let VP8_IMAGE_BYTES = 136
+let VP8_IMAGE_FMT = 0
+let VP8_IMAGE_D_W = 24
+let VP8_IMAGE_D_H = 28
+let VP8_IMAGE_X_CHROMA_SHIFT = 40
+let VP8_IMAGE_Y_CHROMA_SHIFT = 44
+let VP8_IMAGE_PLANES = 48
+let VP8_IMAGE_STRIDES = 80
+let VP8_IMG_FMT_I420 = 258
+
+// Rows of `width` bytes one chroma plane takes in the packed layout.
+fun videoChromaRows(width: Int, height: Int) r: Int {
+    if width <= 0 || height <= 0 { return 0 }
+    let cw = (width + 1) / 2
+    let ch = (height + 1) / 2
+    return (cw * ch + width - 1) / width
+}
+
+// Height of the packed R8 texture.
+fun videoPackedHeight(width: Int, height: Int) r: Int {
+    return height + 2 * videoChromaRows(width, height)
+}
+
+// Byte offset of chroma sample (cx, cy) of plane 1 (U) or 2 (V).
+fun videoChromaOffset(width: Int, height: Int, plane: Int, cx: Int, cy: Int) r: Int {
+    let cw = (width + 1) / 2
+    let base = width * height + (plane - 1) * width * videoChromaRows(width, height)
+    return base + cy * cw + cx
+}
+
+class Vp8Decoder {
+    var context: MemView
+    var ready: Bool
+    var width: Int
+    var height: Int
+    var frames: Int
+
+    static fun closed() r: Vp8Decoder {
+        return Vp8Decoder { context: memViewNull(), ready: false, width: 0, height: 0, frames: 0 }
+    }
+}
+
+fun vp8DecoderOpen() r: Vp8Decoder {
+    var decoder = Vp8Decoder.closed()
+    let context = memViewAlloc(VP8_CONTEXT_BYTES)
+    if context.isNull() { return decoder }
+    for i in 0..VP8_CONTEXT_BYTES { context.storeU8(i, 0) }
+    var result = -1
+    // context holds a zeroed vpx_codec_ctx_t; a null cfg takes the defaults.
+    unsafe {
+        result = vpx_codec_dec_init_ver(context.address, vpx_codec_vp8_dx(), 0, 0,
+            VP8_DECODER_ABI_VERSION as Int32) as Int
+    }
+    decoder.context = context
+    if result != 0 {
+        vp8DecoderClose(decoder)
+        return decoder
+    }
+    decoder.ready = true
+    return decoder
+}
+
+// Decodes one compressed frame and packs the picture into `packed` (which
+// must hold width * videoPackedHeight bytes of the decoded size). Returns 1
+// when a picture was written, 0 when the frame produced none (an empty
+// "drop" chunk repeats the previous picture), -1 on a decode error or a
+// size change that `packed` cannot hold.
+fun vp8DecodeInto(decoder: Vp8Decoder, data: MemView, size: Int, packed: MemView) r: Int {
+    if not decoder.ready { return -1 }
+    if size <= 0 { return 0 }
+    data.checkRange(0, size)
+    var result = -1
+    // data holds size bytes (checked above); the decoder copies what it keeps.
+    unsafe { result = vpx_codec_decode(decoder.context.address, data.address, size as Int32, 0, 0) as Int }
+    if result != 0 { return -1 }
+    decoder.context.storeI64(VP8_ITER_OFFSET, 0)
+    var image = 0
+    unsafe { image = vpx_codec_get_frame(decoder.context.address, decoder.context.address + VP8_ITER_OFFSET) }
+    if image == 0 { return 0 }
+    var header = memViewNull()
+    // libvpx returned a vpx_image_t, valid until the next decode call.
+    unsafe { header = memViewAt(image, VP8_IMAGE_BYTES) }
+    if header.loadI32(VP8_IMAGE_FMT) != VP8_IMG_FMT_I420 { return -1 }
+    let width = header.loadI32(VP8_IMAGE_D_W)
+    let height = header.loadI32(VP8_IMAGE_D_H)
+    if header.loadI32(VP8_IMAGE_X_CHROMA_SHIFT) != 1 || header.loadI32(VP8_IMAGE_Y_CHROMA_SHIFT) != 1 { return -1 }
+    if width <= 0 || height <= 0 || width * videoPackedHeight(width, height) > packed.size { return -1 }
+    decoder.width = width
+    decoder.height = height
+    let cw = (width + 1) / 2
+    let ch = (height + 1) / 2
+    for plane in 0..3 {
+        let stride = header.loadI32(VP8_IMAGE_STRIDES + plane * 4)
+        let address = header.loadI64(VP8_IMAGE_PLANES + plane * 8)
+        var rows = height
+        var rowBytes = width
+        if plane > 0 {
+            rows = ch
+            rowBytes = cw
+        }
+        if stride < rowBytes || address == 0 { return -1 }
+        var source = memViewNull()
+        // Plane `plane` of the image: `rows` rows `stride` bytes apart.
+        unsafe { source = memViewAt(address, stride * (rows - 1) + rowBytes) }
+        for row in 0..rows {
+            var dst = row * width
+            if plane > 0 { dst = videoChromaOffset(width, height, plane, 0, row) }
+            packed.copyFrom(dst, source, row * stride, rowBytes)
+        }
+    }
+    decoder.frames = decoder.frames + 1
+    return 1
+}
+
+fun vp8DecoderClose(decoder: Vp8Decoder) {
+    if decoder.ready {
+        unsafe { let _ = vpx_codec_destroy(decoder.context.address) }
+        decoder.ready = false
+    }
+    if not decoder.context.isNull() {
+        // The decoder holds the only view of its context block.
+        unsafe { memViewFree(decoder.context) }
+        decoder.context = memViewNull()
+    }
+}

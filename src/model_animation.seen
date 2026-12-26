@@ -1,20 +1,17 @@
-import math.math.{sin, cos, sqrt}
-import model_asset.{HMODEL_GPU_VERTEX_FLOATS, HMODEL_GPU_VERTEX_TANGENT_OFFSET, HMODEL_VERTEX_FLOATS, HMODEL_VERTEX_TANGENT_OFFSET, ModelAnimationChannel, ModelAsset, ModelInstance, ModelPoseNode, ModelPrimitive, ModelSkinPose, ModelSkinPoseJoint, modelMat4Identity, modelMat4Multiply}
-
 // Reusable CPU pose evaluation and skeletal deformation for HMDL instances.
 
-pub let MODEL_ANIMATION_PATH_TRANSLATION = 0
-pub let MODEL_ANIMATION_PATH_ROTATION = 1
-pub let MODEL_ANIMATION_PATH_SCALE = 2
-pub let MODEL_ANIMATION_INTERPOLATION_LINEAR = 0
-pub let MODEL_ANIMATION_INTERPOLATION_STEP = 1
-pub let MODEL_ANIMATION_INTERPOLATION_CUBIC = 2
+let MODEL_ANIMATION_PATH_TRANSLATION = 0
+let MODEL_ANIMATION_PATH_ROTATION = 1
+let MODEL_ANIMATION_PATH_SCALE = 2
+let MODEL_ANIMATION_INTERPOLATION_LINEAR = 0
+let MODEL_ANIMATION_INTERPOLATION_STEP = 1
+let MODEL_ANIMATION_INTERPOLATION_CUBIC = 2
 // Authored clips rarely end exactly on their first pose, so looping one pops at
 // the seam. The tail of a looping clip eases into that pose instead.
-pub let MODEL_ANIMATION_LOOP_BLEND_MAX_SECONDS = 0.25
-pub let MODEL_ANIMATION_LOOP_BLEND_MAX_FRACTION = 0.125
+let MODEL_ANIMATION_LOOP_BLEND_MAX_SECONDS = 0.25
+let MODEL_ANIMATION_LOOP_BLEND_MAX_FRACTION = 0.125
 
-pub class ModelAnimationSpan {
+class ModelAnimationSpan {
     var firstKey: Int
     var secondKey: Int
     var amount: Float
@@ -30,7 +27,7 @@ pub class ModelAnimationSpan {
     }
 }
 
-pub fun modelPoseLocalMatrix(pose: ModelPoseNode) r: Array<Float> {
+fun modelPoseLocalMatrix(pose: ModelPoseNode) r: Array<Float> {
     var x = pose.rotationX
     var y = pose.rotationY
     var z = pose.rotationZ
@@ -73,7 +70,7 @@ pub fun modelPoseLocalMatrix(pose: ModelPoseNode) r: Array<Float> {
     return matrix
 }
 
-pub fun modelMat4AffineInverse(matrix: Array<Float>) r: Array<Float> {
+fun modelMat4AffineInverse(matrix: Array<Float>) r: Array<Float> {
     let m00 = matrix.get(0)
     let m01 = matrix.get(4)
     let m02 = matrix.get(8)
@@ -123,7 +120,7 @@ pub fun modelMat4AffineInverse(matrix: Array<Float>) r: Array<Float> {
     return result
 }
 
-pub fun modelInstancePreparePose(instance: ModelInstance, asset: ModelAsset) r: Int {
+fun modelInstancePreparePose(instance: ModelInstance, asset: ModelAsset) r: Int {
     if asset.nodes.length() <= 0 { return 0 }
     if instance.poseNodes.length() != asset.nodes.length() {
         instance.poseNodes = Array<ModelPoseNode>()
@@ -151,7 +148,7 @@ pub fun modelInstancePreparePose(instance: ModelInstance, asset: ModelAsset) r: 
     return 1
 }
 
-pub fun modelAnimationFindSpan(channel: ModelAnimationChannel, time: Float) r: ModelAnimationSpan {
+fun modelAnimationFindSpan(channel: ModelAnimationChannel, time: Float) r: ModelAnimationSpan {
     if channel.keyCount <= 1 { return ModelAnimationSpan.single(0) }
     if time <= channel.times.get(0) { return ModelAnimationSpan.single(0) }
     let lastKey = channel.keyCount - 1
@@ -184,7 +181,7 @@ pub fun modelAnimationFindSpan(channel: ModelAnimationChannel, time: Float) r: M
     }
 }
 
-pub fun modelAnimationValueAt(
+fun modelAnimationValueAt(
     channel: ModelAnimationChannel,
     key: Int,
     cubicPart: Int,
@@ -197,7 +194,7 @@ pub fun modelAnimationValueAt(
     return channel.values.get(outputIndex * channel.valueWidth + component)
 }
 
-pub fun modelAnimationSampleComponent(
+fun modelAnimationSampleComponent(
     channel: ModelAnimationChannel,
     span: ModelAnimationSpan,
     component: Int
@@ -224,7 +221,7 @@ pub fun modelAnimationSampleComponent(
         (amount3 - amount2) * secondTangent
 }
 
-pub fun modelAnimationApplyRotation(
+fun modelAnimationApplyRotation(
     pose: ModelPoseNode,
     channel: ModelAnimationChannel,
     span: ModelAnimationSpan
@@ -269,7 +266,7 @@ pub fun modelAnimationApplyRotation(
     }
 }
 
-pub fun modelAnimationApplyChannel(
+fun modelAnimationApplyChannel(
     pose: ModelPoseNode,
     channel: ModelAnimationChannel,
     time: Float
@@ -296,7 +293,7 @@ pub fun modelAnimationApplyChannel(
     }
 }
 
-pub fun modelResolvePoseWorldMatrices(instance: ModelInstance, asset: ModelAsset) r: Int {
+fun modelResolvePoseWorldMatrices(instance: ModelInstance, asset: ModelAsset) r: Int {
     let nodeCount = asset.nodes.length()
     var resolved = Array<Int>()
     for index in 0..nodeCount { resolved.push(0) }
@@ -335,7 +332,7 @@ pub fun modelResolvePoseWorldMatrices(instance: ModelInstance, asset: ModelAsset
     return 1
 }
 
-pub fun modelUpdateSkinPoseMatrices(instance: ModelInstance, asset: ModelAsset) r: Int {
+fun modelUpdateSkinPoseMatrices(instance: ModelInstance, asset: ModelAsset) r: Int {
     for skinIndex in 0..asset.skins.length() {
         let skin = asset.skins.get(skinIndex)
         if instance.skinPoses.get(skinIndex).joints.length() != skin.joints.length() { return 0 }
@@ -354,7 +351,7 @@ pub fun modelUpdateSkinPoseMatrices(instance: ModelInstance, asset: ModelAsset) 
     return 1
 }
 
-pub fun modelSkinPrimitive(
+fun modelSkinPrimitive(
     instance: ModelInstance,
     asset: ModelAsset,
     primitive: ModelPrimitive
@@ -527,7 +524,7 @@ pub fun modelSkinPrimitive(
     return 1
 }
 
-pub fun modelAnimationLoopBlendWeight(instance: ModelInstance, duration: Float) r: Float {
+fun modelAnimationLoopBlendWeight(instance: ModelInstance, duration: Float) r: Float {
     if instance.loopAnimation != 1 { return 0.0 }
     if duration <= 0.0 { return 0.0 }
     var window = duration * MODEL_ANIMATION_LOOP_BLEND_MAX_FRACTION
@@ -540,7 +537,7 @@ pub fun modelAnimationLoopBlendWeight(instance: ModelInstance, duration: Float) 
     return amount * amount * (3.0 - 2.0 * amount)
 }
 
-pub fun modelAnimationBlendRotationTo(
+fun modelAnimationBlendRotationTo(
     pose: ModelPoseNode,
     targetX: Float,
     targetY: Float,
@@ -565,7 +562,7 @@ pub fun modelAnimationBlendRotationTo(
     }
 }
 
-pub fun modelAnimationApplyChannelBlendedToStart(
+fun modelAnimationApplyChannelBlendedToStart(
     pose: ModelPoseNode,
     channel: ModelAnimationChannel,
     time: Float,
@@ -601,11 +598,122 @@ pub fun modelAnimationApplyChannelBlendedToStart(
     }
 }
 
-pub fun modelAnimationEvaluate(instance: ModelInstance, asset: ModelAsset) r: Int {
+// How much of the faded-out clip is left in the pose: 1 at the start of a
+// crossfade, 0 at its end, smoothstepped.
+fun modelAnimationCrossfadeFromWeight(elapsed: Float, duration: Float) r: Float {
+    if duration <= 0.0 { return 0.0 }
+    let amount = elapsed / duration
+    if amount <= 0.0 { return 1.0 }
+    if amount >= 1.0 { return 0.0 }
+    return 1.0 - amount * amount * (3.0 - 2.0 * amount)
+}
+
+// Starts `animationIndex`, fading the current clip out over `duration`
+// seconds. With no clip playing, or no duration, it simply switches.
+fun modelAnimationCrossfadeTo(
+    instance: ModelInstance,
+    asset: ModelAsset,
+    animationIndex: Int,
+    speed: Float,
+    loopAnimation: Int,
+    duration: Float
+) r: Int {
+    if animationIndex < 0 || animationIndex >= asset.animations.length() { return 0 }
+    if instance.animationIndex >= 0 && instance.animationIndex < asset.animations.length() &&
+       duration > 0.0 && instance.animationIndex != animationIndex {
+        instance.crossfadeFromIndex = instance.animationIndex
+        instance.crossfadeFromTime = instance.animationTime
+        instance.crossfadeFromSpeed = instance.animationSpeed
+        instance.crossfadeFromLoop = instance.loopAnimation
+        instance.crossfadeDuration = duration
+        instance.crossfadeElapsed = 0.0
+    } else {
+        instance.crossfadeFromIndex = -1
+    }
+    instance.animationIndex = animationIndex
+    instance.animationTime = 0.0
+    instance.animationSpeed = speed
+    instance.loopAnimation = loopAnimation
+    return modelAnimationEvaluate(instance, asset)
+}
+
+// Poses the nodes with the faded-out clip and returns their TRS, ten floats
+// a node (translation, rotation xyzw, scale).
+fun modelAnimationSampleCrossfadeSource(instance: ModelInstance, asset: ModelAsset) r: Array<Float> {
+    let clip = asset.animations.get(instance.crossfadeFromIndex)
+    for channelIndex in 0..clip.channels.length() {
+        let channel = clip.channels.get(channelIndex)
+        if channel.nodeIndex >= 0 && channel.nodeIndex < instance.poseNodes.length() {
+            let time = instance.crossfadeFromTime
+            ref pose = instance.poseNodes[channel.nodeIndex]
+            modelAnimationApplyChannel(pose, channel, time)
+        }
+    }
+    var saved = Array<Float>()
+    for nodeIndex in 0..instance.poseNodes.length() {
+        let pose = instance.poseNodes.get(nodeIndex)
+        saved.push(pose.translationX)
+        saved.push(pose.translationY)
+        saved.push(pose.translationZ)
+        saved.push(pose.rotationX)
+        saved.push(pose.rotationY)
+        saved.push(pose.rotationZ)
+        saved.push(pose.rotationW)
+        saved.push(pose.scaleX)
+        saved.push(pose.scaleY)
+        saved.push(pose.scaleZ)
+    }
+    return saved
+}
+
+fun modelAnimationBlendTowardSaved(instance: ModelInstance, saved: Array<Float>, weight: Float) {
+    for nodeIndex in 0..instance.poseNodes.length() {
+        let o = nodeIndex * 10
+        if o + 9 < saved.length() {
+            ref pose = instance.poseNodes[nodeIndex]
+            pose.translationX = pose.translationX + (saved.get(o) - pose.translationX) * weight
+            pose.translationY = pose.translationY + (saved.get(o + 1) - pose.translationY) * weight
+            pose.translationZ = pose.translationZ + (saved.get(o + 2) - pose.translationZ) * weight
+            modelAnimationBlendRotationTo(
+                pose, saved.get(o + 3), saved.get(o + 4), saved.get(o + 5), saved.get(o + 6), weight)
+            pose.scaleX = pose.scaleX + (saved.get(o + 7) - pose.scaleX) * weight
+            pose.scaleY = pose.scaleY + (saved.get(o + 8) - pose.scaleY) * weight
+            pose.scaleZ = pose.scaleZ + (saved.get(o + 9) - pose.scaleZ) * weight
+        }
+    }
+}
+
+fun modelAnimationEvaluate(instance: ModelInstance, asset: ModelAsset) r: Int {
+    if modelAnimationEvaluatePose(instance, asset) == 0 { return 0 }
+    if instance.gpuSkinned == 0 {
+        for primitiveIndex in 0..asset.primitives.length() {
+            if modelSkinPrimitive(instance, asset, asset.primitives.get(primitiveIndex)) == 0 {
+                return 0
+            }
+        }
+    }
+    instance.poseDirty = 1
+    return 1
+}
+
+// The pose, node world matrices and joint matrices for the current clip
+// time (and crossfade), without skinning any vertices.
+fun modelAnimationEvaluatePose(instance: ModelInstance, asset: ModelAsset) r: Int {
     if instance.animationIndex < 0 || instance.animationIndex >= asset.animations.length() {
         return 0
     }
     if modelInstancePreparePose(instance, asset) == 0 { return 0 }
+    var fromWeight = 0.0
+    var saved = Array<Float>()
+    if instance.crossfadeFromIndex >= 0 && instance.crossfadeFromIndex < asset.animations.length() {
+        fromWeight = modelAnimationCrossfadeFromWeight(instance.crossfadeElapsed, instance.crossfadeDuration)
+        if fromWeight > 0.0 {
+            for nodeIndex in 0..asset.nodes.length() {
+                instance.poseNodes[nodeIndex].reset(asset.nodes.get(nodeIndex))
+            }
+            saved = modelAnimationSampleCrossfadeSource(instance, asset)
+        }
+    }
     for nodeIndex in 0..asset.nodes.length() {
         instance.poseNodes[nodeIndex].reset(asset.nodes.get(nodeIndex))
     }
@@ -624,13 +732,10 @@ pub fun modelAnimationEvaluate(instance: ModelInstance, asset: ModelAsset) r: In
             }
         }
     }
+    if fromWeight > 0.0 {
+        modelAnimationBlendTowardSaved(instance, saved, fromWeight)
+    }
     if modelResolvePoseWorldMatrices(instance, asset) == 0 { return 0 }
     if modelUpdateSkinPoseMatrices(instance, asset) == 0 { return 0 }
-    for primitiveIndex in 0..asset.primitives.length() {
-        if modelSkinPrimitive(instance, asset, asset.primitives.get(primitiveIndex)) == 0 {
-            return 0
-        }
-    }
-    instance.poseDirty = 1
     return 1
 }

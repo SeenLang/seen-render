@@ -1,56 +1,56 @@
-import seen_mem.memory.{MemView, memViewNull}
-
-import math.math.{sin, cos, sqrt}
 // Reusable model asset and instance data shared by engine-backed games.
 
-pub let HMODEL_VERTEX_FLOATS_LEGACY = 20
-pub let HMODEL_VERTEX_FLOATS = 24
-pub let HMODEL_GPU_VERTEX_FLOATS = 16
-pub let HMODEL_VERTEX_TANGENT_OFFSET = 20
-pub let HMODEL_GPU_VERTEX_TANGENT_OFFSET = 12
+let HMODEL_VERTEX_FLOATS_LEGACY = 20
+let HMODEL_VERTEX_FLOATS = 24
+let HMODEL_GPU_VERTEX_FLOATS = 16
+let HMODEL_VERTEX_TANGENT_OFFSET = 20
+let HMODEL_GPU_VERTEX_TANGENT_OFFSET = 12
 
-pub let HMODEL_FLAG_GENERATED_NORMALS = 1
-pub let HMODEL_FLAG_SKINNED = 2
-pub let HMODEL_FLAG_ANIMATED = 4
-pub let HMODEL_FLAG_VERTEX_COLORS = 8
-pub let HMODEL_FLAG_TEXTURE_REFERENCES_DROPPED = 16
-pub let HMODEL_FLAG_EMBEDDED_BASE_COLOR_TEXTURES = 32
-pub let HMODEL_FLAG_GENERATED_TANGENTS = 64
+let HMODEL_FLAG_GENERATED_NORMALS = 1
+let HMODEL_FLAG_SKINNED = 2
+let HMODEL_FLAG_ANIMATED = 4
+let HMODEL_FLAG_VERTEX_COLORS = 8
+let HMODEL_FLAG_TEXTURE_REFERENCES_DROPPED = 16
+let HMODEL_FLAG_EMBEDDED_BASE_COLOR_TEXTURES = 32
+let HMODEL_FLAG_GENERATED_TANGENTS = 64
 
-pub let HMODEL_TEXTURE_FORMAT_RGBA8_SRGB = 1
-pub let HMODEL_TEXTURE_FORMAT_JPEG_SRGB = 2
-pub let HMODEL_TEXTURE_FORMAT_RGBA8_UNORM = 3
-pub let HMODEL_TEXTURE_FORMAT_JPEG_UNORM = 4
-pub let HMODEL_TEXTURE_FORMAT_PNG_SRGB = 5
-pub let HMODEL_TEXTURE_WRAP_CLAMP_TO_EDGE = 33071
-pub let HMODEL_TEXTURE_WRAP_MIRRORED_REPEAT = 33648
-pub let HMODEL_TEXTURE_WRAP_REPEAT = 10497
+let HMODEL_TEXTURE_FORMAT_RGBA8_SRGB = 1
+let HMODEL_TEXTURE_FORMAT_JPEG_SRGB = 2
+let HMODEL_TEXTURE_FORMAT_RGBA8_UNORM = 3
+let HMODEL_TEXTURE_FORMAT_JPEG_UNORM = 4
+let HMODEL_TEXTURE_FORMAT_PNG_SRGB = 5
+// PNG decoded as data, not colour (UI distance-field atlases, E9). Only
+// the GPU upload takes it; .hmodel files do not carry it.
+let HMODEL_TEXTURE_FORMAT_PNG_UNORM = 6
+let HMODEL_TEXTURE_WRAP_CLAMP_TO_EDGE = 33071
+let HMODEL_TEXTURE_WRAP_MIRRORED_REPEAT = 33648
+let HMODEL_TEXTURE_WRAP_REPEAT = 10497
 
-pub let HMODEL_MATERIAL_FLAG_ALPHA_MASK = 1
-pub let HMODEL_MATERIAL_FLAG_ALPHA_BLEND = 2
-pub let HMODEL_MATERIAL_FLAG_DOUBLE_SIDED = 4
+let HMODEL_MATERIAL_FLAG_ALPHA_MASK = 1
+let HMODEL_MATERIAL_FLAG_ALPHA_BLEND = 2
+let HMODEL_MATERIAL_FLAG_DOUBLE_SIDED = 4
 // Engine-generated hair ribbons, shaded as fibres (not an HMODEL file flag).
-pub let HMODEL_MATERIAL_FLAG_HAIR = 8
-pub let HMODEL_MATERIAL_KNOWN_FLAGS = 15
+let HMODEL_MATERIAL_FLAG_HAIR = 8
+let HMODEL_MATERIAL_KNOWN_FLAGS = 15
 
 // The vertex stage consumes the first 64 bytes as the model matrix. Material
 // values occupy a disjoint fragment-stage range so the source base-color
 // factor remains baked exactly once into the HMODEL vertex color.
-pub let MODEL_TRANSFORM_PUSH_BYTES = 64
-pub let MODEL_MATERIAL_PUSH_OFFSET = 64
-pub let MODEL_MATERIAL_PUSH_BYTES = 48
-pub let MODEL_PUSH_CONSTANT_SIZE = 112
-pub let MODEL_MATERIAL_MIN_ROUGHNESS = 0.18
+let MODEL_TRANSFORM_PUSH_BYTES = 64
+let MODEL_MATERIAL_PUSH_OFFSET = 64
+let MODEL_MATERIAL_PUSH_BYTES = 48
+let MODEL_PUSH_CONSTANT_SIZE = 112
+let MODEL_MATERIAL_MIN_ROUGHNESS = 0.18
 
-pub let HMODEL_ERROR_NONE = 0
-pub let HMODEL_ERROR_MISSING = 1
-pub let HMODEL_ERROR_HEADER = 2
-pub let HMODEL_ERROR_VERSION = 3
-pub let HMODEL_ERROR_CHECKSUM = 4
-pub let HMODEL_ERROR_BOUNDS = 5
-pub let HMODEL_ERROR_DATA = 6
+let HMODEL_ERROR_NONE = 0
+let HMODEL_ERROR_MISSING = 1
+let HMODEL_ERROR_HEADER = 2
+let HMODEL_ERROR_VERSION = 3
+let HMODEL_ERROR_CHECKSUM = 4
+let HMODEL_ERROR_BOUNDS = 5
+let HMODEL_ERROR_DATA = 6
 
-pub class ModelMaterial {
+class ModelMaterial {
     var baseColor: Array<Float>
     var emissiveFactor: Array<Float>
     var metallic: Float
@@ -93,13 +93,13 @@ pub class ModelMaterial {
     }
 }
 
-pub fun modelMaterialMetallicForShader(material: ModelMaterial) r: Float {
+fun modelMaterialMetallicForShader(material: ModelMaterial) r: Float {
     if material.metallic < 0.0 { return 0.0 }
     if material.metallic > 1.0 { return 1.0 }
     return material.metallic
 }
 
-pub fun modelMaterialRoughnessForShader(material: ModelMaterial) r: Float {
+fun modelMaterialRoughnessForShader(material: ModelMaterial) r: Float {
     if material.roughness < MODEL_MATERIAL_MIN_ROUGHNESS {
         return MODEL_MATERIAL_MIN_ROUGHNESS
     }
@@ -107,34 +107,34 @@ pub fun modelMaterialRoughnessForShader(material: ModelMaterial) r: Float {
     return material.roughness
 }
 
-pub fun modelMaterialAlphaCutoffForShader(material: ModelMaterial) r: Float {
+fun modelMaterialAlphaCutoffForShader(material: ModelMaterial) r: Float {
     if material.alphaCutoff < 0.0 { return 0.0 }
     if material.alphaCutoff > 1.0 { return 1.0 }
     return material.alphaCutoff
 }
 
-pub fun modelMaterialNormalScaleForShader(material: ModelMaterial) r: Float {
+fun modelMaterialNormalScaleForShader(material: ModelMaterial) r: Float {
     if material.normalScale < 0.0 { return 0.0 }
     return material.normalScale
 }
 
-pub fun modelMaterialOcclusionStrengthForShader(material: ModelMaterial) r: Float {
+fun modelMaterialOcclusionStrengthForShader(material: ModelMaterial) r: Float {
     if material.occlusionStrength < 0.0 { return 0.0 }
     if material.occlusionStrength > 1.0 { return 1.0 }
     return material.occlusionStrength
 }
 
-pub fun modelMaterialEmissiveForShader(material: ModelMaterial, index: Int) r: Float {
+fun modelMaterialEmissiveForShader(material: ModelMaterial, index: Int) r: Float {
     if index < 0 || index >= material.emissiveFactor.length() { return 0.0 }
     if material.emissiveFactor.get(index) < 0.0 { return 0.0 }
     return material.emissiveFactor.get(index)
 }
 
-pub fun modelMaterialFlagsForShader(material: ModelMaterial) r: Int {
+fun modelMaterialFlagsForShader(material: ModelMaterial) r: Int {
     return material.flags & HMODEL_MATERIAL_KNOWN_FLAGS
 }
 
-pub class ModelTexture {
+class ModelTexture {
     var width: Int
     var height: Int
     var byteLength: Int
@@ -162,7 +162,7 @@ pub class ModelTexture {
     }
 }
 
-pub class ModelNode {
+class ModelNode {
     var parentIndex: Int
     var nameHash: Int
     var skinIndex: Int
@@ -201,7 +201,7 @@ pub class ModelNode {
     }
 }
 
-pub class ModelPrimitive {
+class ModelPrimitive {
     var firstVertex: Int
     var vertexCount: Int
     var firstIndex: Int
@@ -221,7 +221,7 @@ pub class ModelPrimitive {
     }
 }
 
-pub class ModelSkinJoint {
+class ModelSkinJoint {
     var nodeIndex: Int
     var inverseBindMatrix: Array<Float>
 
@@ -233,7 +233,7 @@ pub class ModelSkinJoint {
     }
 }
 
-pub class ModelSkin {
+class ModelSkin {
     var nameHash: Int
     var skeletonNodeIndex: Int
     var joints: Array<ModelSkinJoint>
@@ -247,7 +247,7 @@ pub class ModelSkin {
     }
 }
 
-pub class ModelAnimationChannel {
+class ModelAnimationChannel {
     var nodeIndex: Int
     var path: Int
     var interpolation: Int
@@ -271,7 +271,7 @@ pub class ModelAnimationChannel {
     }
 }
 
-pub class ModelAnimationClip {
+class ModelAnimationClip {
     var nameHash: Int
     var duration: Float
     var channels: Array<ModelAnimationChannel>
@@ -285,7 +285,7 @@ pub class ModelAnimationClip {
     }
 }
 
-pub class ModelAsset {
+class ModelAsset {
     var name: String
     var path: String
     var flags: Int
@@ -338,7 +338,7 @@ pub class ModelAsset {
     }
 }
 
-pub class ModelPoseNode {
+class ModelPoseNode {
     var translationX: Float
     var translationY: Float
     var translationZ: Float
@@ -381,7 +381,7 @@ pub class ModelPoseNode {
     }
 }
 
-pub class ModelSkinPoseJoint {
+class ModelSkinPoseJoint {
     var matrix: Array<Float>
 
     static fun new() r: ModelSkinPoseJoint {
@@ -389,7 +389,7 @@ pub class ModelSkinPoseJoint {
     }
 }
 
-pub class ModelSkinPose {
+class ModelSkinPose {
     var joints: Array<ModelSkinPoseJoint>
 
     static fun new() r: ModelSkinPose {
@@ -397,7 +397,7 @@ pub class ModelSkinPose {
     }
 }
 
-pub class ModelInstance {
+class ModelInstance {
     var assetIndex: Int
     var transform: Array<Float>
     var visible: Int
@@ -408,6 +408,9 @@ pub class ModelInstance {
     var visibilityFade: Float
     // Per-instance foliage wind sway amplitude (0.0 = rigid, >0.0 = height-weighted sway).
     var windSway: Float
+    // 0 = universe, 1 = ship (drawn in front of the universe;
+    // engine_ship_layer_policy_support.seen).
+    var layer: Int
     var animationIndex: Int
     var animationTime: Float
     var animationPendingSeconds: Float
@@ -427,6 +430,17 @@ pub class ModelInstance {
     // Set when something other than skinning writes this instance's vertices
     // every frame (cloth): the draw then uses its per-instance buffers.
     var dynamicVertices: Int
+    // Clip crossfade (E8): the clip being faded out, its own clock, and how
+    // far through the fade the instance is. -1 when not fading.
+    var crossfadeFromIndex: Int
+    var crossfadeFromTime: Float
+    var crossfadeFromSpeed: Float
+    var crossfadeFromLoop: Int
+    var crossfadeDuration: Float
+    var crossfadeElapsed: Float
+    // 1 when a compute pass skins this instance on the GPU; the CPU then
+    // only evaluates the pose and joint matrices.
+    var gpuSkinned: Int
 
     static fun new(assetIndex: Int, transform: Array<Float>) r: ModelInstance {
         return ModelInstance {
@@ -436,6 +450,7 @@ pub class ModelInstance {
             shadowVisible: 1,
             visibilityFade: 1.0,
             windSway: 0.0,
+            layer: 0,
             animationIndex: -1,
             animationTime: 0.0,
             animationPendingSeconds: 0.0,
@@ -449,7 +464,14 @@ pub class ModelInstance {
             drawMatrixPrimitiveCount: 0,
             drawMatrixAssetIndex: -1,
             drawMatrixTransform: Array<Float>(),
-            dynamicVertices: 0
+            dynamicVertices: 0,
+            crossfadeFromIndex: -1,
+            crossfadeFromTime: 0.0,
+            crossfadeFromSpeed: 1.0,
+            crossfadeFromLoop: 1,
+            crossfadeDuration: 0.0,
+            crossfadeElapsed: 0.0,
+            gpuSkinned: 0
         }
     }
 
@@ -458,7 +480,7 @@ pub class ModelInstance {
     }
 }
 
-pub fun modelMat4Identity() r: Array<Float> {
+fun modelMat4Identity() r: Array<Float> {
     var matrix = Array<Float>()
     for index in 0..16 {
         matrix.push(0.0)
@@ -470,7 +492,7 @@ pub fun modelMat4Identity() r: Array<Float> {
     return matrix
 }
 
-pub fun modelMat4Multiply(a: Array<Float>, b: Array<Float>) r: Array<Float> {
+fun modelMat4Multiply(a: Array<Float>, b: Array<Float>) r: Array<Float> {
     var result = Array<Float>()
     for index in 0..16 {
         result.push(0.0)
@@ -487,7 +509,7 @@ pub fun modelMat4Multiply(a: Array<Float>, b: Array<Float>) r: Array<Float> {
     return result
 }
 
-pub fun modelMat4MultiplyIntoPtr(
+fun modelMat4MultiplyIntoPtr(
     target: MemView,
     a: Array<Float>,
     b: Array<Float>
@@ -508,7 +530,7 @@ pub fun modelMat4MultiplyIntoPtr(
     }
 }
 
-pub fun modelMat4TranslationScale(x: Float, y: Float, z: Float, scale: Float) r: Array<Float> {
+fun modelMat4TranslationScale(x: Float, y: Float, z: Float, scale: Float) r: Array<Float> {
     var matrix = modelMat4Identity()
     matrix.set(0, scale)
     matrix.set(5, scale)
@@ -519,15 +541,15 @@ pub fun modelMat4TranslationScale(x: Float, y: Float, z: Float, scale: Float) r:
     return matrix
 }
 
-pub fun modelMat4TranslationYawScale(
+fun modelMat4TranslationYawScale(
     x: Float,
     y: Float,
     z: Float,
     yaw: Float,
     scale: Float
 ) r: Array<Float> {
-    let cosine = cos(yaw)
-    let sine = sin(yaw)
+    let cosine = seen_cos(yaw)
+    let sine = seen_sin(yaw)
     var matrix = modelMat4Identity()
     matrix.set(0, cosine * scale)
     matrix.set(2, -sine * scale)
@@ -540,7 +562,7 @@ pub fun modelMat4TranslationYawScale(
     return matrix
 }
 
-pub fun modelNodeCaptureBaseTransform(node: ModelNode) {
+fun modelNodeCaptureBaseTransform(node: ModelNode) {
     let matrix = node.localMatrix
     node.baseTranslationX = matrix.get(12)
     node.baseTranslationY = matrix.get(13)
@@ -625,7 +647,7 @@ pub fun modelNodeCaptureBaseTransform(node: ModelNode) {
     }
 }
 
-pub fun modelResolveNodeWorldMatrices(asset: ModelAsset) r: Int {
+fun modelResolveNodeWorldMatrices(asset: ModelAsset) r: Int {
     let nodeCount = asset.nodes.length()
     var resolved = Array<Int>()
     for index in 0..nodeCount {
@@ -669,7 +691,7 @@ pub fun modelResolveNodeWorldMatrices(asset: ModelAsset) r: Int {
     return 1
 }
 
-pub fun modelPrimitiveRangesValid(asset: ModelAsset) r: Int {
+fun modelPrimitiveRangesValid(asset: ModelAsset) r: Int {
     let vertexCount = asset.vertexCount()
     let indexCount = asset.indexCount()
     for index in 0..asset.primitives.length() {
@@ -690,9 +712,46 @@ pub fun modelPrimitiveRangesValid(asset: ModelAsset) r: Int {
     return 1
 }
 
-pub fun modelAnimationAdvance(instance: ModelInstance, asset: ModelAsset, deltaSeconds: Float) {
+// A clip clock moved by `delta`, wrapped when looping, else held in range.
+fun modelAnimationClipTime(time: Float, delta: Float, duration: Float, loopAnimation: Int) r: Float {
+    if duration <= 0.0 { return 0.0 }
+    var t = time + delta
+    if loopAnimation == 1 {
+        if t >= duration || t < 0.0 {
+            t = t - (t / duration).floor() * duration
+        }
+        if t >= duration { t = 0.0 }
+        return t
+    }
+    if t < 0.0 { return 0.0 }
+    if t > duration { return duration }
+    return t
+}
+
+// Moves the faded-out clip on and ends the fade once it is complete.
+fun modelAnimationAdvanceCrossfade(instance: ModelInstance, asset: ModelAsset, deltaSeconds: Float) {
+    if instance.crossfadeFromIndex < 0 { return }
+    if instance.crossfadeFromIndex >= asset.animations.length() {
+        instance.crossfadeFromIndex = -1
+        return
+    }
+    instance.crossfadeElapsed = instance.crossfadeElapsed + deltaSeconds
+    if instance.crossfadeElapsed >= instance.crossfadeDuration {
+        instance.crossfadeFromIndex = -1
+        return
+    }
+    let fromClip = asset.animations.get(instance.crossfadeFromIndex)
+    instance.crossfadeFromTime = modelAnimationClipTime(
+        instance.crossfadeFromTime,
+        deltaSeconds * instance.crossfadeFromSpeed,
+        fromClip.duration,
+        instance.crossfadeFromLoop)
+}
+
+fun modelAnimationAdvance(instance: ModelInstance, asset: ModelAsset, deltaSeconds: Float) {
     if instance.animationIndex < 0 { return }
     if instance.animationIndex >= asset.animations.length() { return }
+    modelAnimationAdvanceCrossfade(instance, asset, deltaSeconds)
     let clip = asset.animations.get(instance.animationIndex)
     if clip.duration <= 0.0 {
         instance.animationTime = 0.0
@@ -714,7 +773,7 @@ pub fun modelAnimationAdvance(instance: ModelInstance, asset: ModelAsset, deltaS
     let _ = modelAnimationEvaluate(instance, asset)
 }
 
-pub fun modelAssetRebuildGpuVertices(asset: ModelAsset) r: Int {
+fun modelAssetRebuildGpuVertices(asset: ModelAsset) r: Int {
     asset.gpuVertices = Array<Float>()
     if asset.vertices.length() % HMODEL_VERTEX_FLOATS != 0 {
         return 0
@@ -738,7 +797,7 @@ pub fun modelAssetRebuildGpuVertices(asset: ModelAsset) r: Int {
     return 1
 }
 
-pub fun modelAssetAppendVertex(
+fun modelAssetAppendVertex(
     asset: ModelAsset,
     px: Float, py: Float, pz: Float,
     nx: Float, ny: Float, nz: Float,
@@ -789,7 +848,7 @@ pub fun modelAssetAppendVertex(
     asset.gpuVertices.push(0.0)
 }
 
-pub fun modelAssetAppendFallbackFace(
+fun modelAssetAppendFallbackFace(
     asset: ModelAsset,
     positions: Array<Float>,
     nx: Float, ny: Float, nz: Float
@@ -816,7 +875,7 @@ pub fun modelAssetAppendFallbackFace(
     asset.indices.push(base + 3)
 }
 
-pub fun modelAssetFallback(name: String, path: String, errorCode: Int) r: ModelAsset {
+fun modelAssetFallback(name: String, path: String, errorCode: Int) r: ModelAsset {
     var asset = ModelAsset.empty(name, path)
     asset.fallback = 1
     asset.errorCode = errorCode
