@@ -1,7 +1,7 @@
-import model_asset.{HMODEL_ERROR_BOUNDS, HMODEL_ERROR_CHECKSUM, HMODEL_ERROR_DATA, HMODEL_ERROR_HEADER, HMODEL_ERROR_MISSING, HMODEL_ERROR_NONE, HMODEL_ERROR_VERSION, HMODEL_TEXTURE_FORMAT_JPEG_SRGB, HMODEL_TEXTURE_FORMAT_JPEG_UNORM, HMODEL_TEXTURE_FORMAT_PNG_SRGB, HMODEL_TEXTURE_FORMAT_RGBA8_SRGB, HMODEL_TEXTURE_FORMAT_RGBA8_UNORM, HMODEL_TEXTURE_WRAP_CLAMP_TO_EDGE, HMODEL_TEXTURE_WRAP_MIRRORED_REPEAT, HMODEL_TEXTURE_WRAP_REPEAT, HMODEL_VERTEX_FLOATS, HMODEL_VERTEX_FLOATS_LEGACY, ModelAnimationChannel, ModelAnimationClip, ModelAsset, ModelMaterial, ModelNode, ModelPrimitive, ModelSkin, ModelSkinJoint, ModelTexture, modelAssetFallback, modelAssetRebuildGpuVertices, modelNodeCaptureBaseTransform, modelPrimitiveRangesValid, modelResolveNodeWorldMatrices}
+import model_asset.{HMODEL_FLAG_MORPHED, HMODEL_MAX_MORPH_TARGETS, ModelMorphTarget, HMODEL_ERROR_BOUNDS, HMODEL_ERROR_CHECKSUM, HMODEL_ERROR_DATA, HMODEL_ERROR_HEADER, HMODEL_ERROR_MISSING, HMODEL_ERROR_NONE, HMODEL_ERROR_VERSION, HMODEL_TEXTURE_FORMAT_JPEG_SRGB, HMODEL_TEXTURE_FORMAT_JPEG_UNORM, HMODEL_TEXTURE_FORMAT_PNG_SRGB, HMODEL_TEXTURE_FORMAT_RGBA8_SRGB, HMODEL_TEXTURE_FORMAT_RGBA8_UNORM, HMODEL_TEXTURE_WRAP_CLAMP_TO_EDGE, HMODEL_TEXTURE_WRAP_MIRRORED_REPEAT, HMODEL_TEXTURE_WRAP_REPEAT, HMODEL_VERTEX_FLOATS, HMODEL_VERTEX_FLOATS_LEGACY, ModelAnimationChannel, ModelAnimationClip, ModelAsset, ModelMaterial, ModelNode, ModelPrimitive, ModelSkin, ModelSkinJoint, ModelTexture, modelAssetFallback, modelAssetRebuildGpuVertices, modelNodeCaptureBaseTransform, modelPrimitiveRangesValid, modelResolveNodeWorldMatrices}
 import seen_mem.memory.{MemView, memViewAlloc, memViewFree, memViewNull, seen_file_read_into}
 
-// HMDL v1-v5 decoder. The binary is produced by
+// HMDL v1-v6 decoder. The binary is produced by
 // tools/convert_gltf_model.py.
 
 
@@ -13,7 +13,8 @@ pub let HMODEL_VERSION_V1 = 1
 pub let HMODEL_VERSION_V2 = 2
 pub let HMODEL_VERSION_V3 = 3
 pub let HMODEL_VERSION_V4 = 4
-pub let HMODEL_VERSION = 5
+pub let HMODEL_VERSION_V5 = 5
+pub let HMODEL_VERSION = 6
 pub let HMODEL_HEADER_V1_BYTES = 52
 pub let HMODEL_HEADER_BYTES = 56
 pub let HMODEL_MATERIAL_V1_BYTES = 32
@@ -314,6 +315,7 @@ pub fun hmodelHeaderValidBytes(bytes: HModelBytes) r: Int {
     if version != HMODEL_VERSION_V2 &&
        version != HMODEL_VERSION_V3 &&
        version != HMODEL_VERSION_V4 &&
+       version != HMODEL_VERSION_V5 &&
        version != HMODEL_VERSION {
         return 0
     }
@@ -549,6 +551,7 @@ pub fun hmodelDecodeBytes(name: String, path: String, bytes: HModelBytes) r: Mod
                bytes.at(2) == HMODEL_MAGIC_D &&
                bytes.at(3) == HMODEL_MAGIC_L &&
                hmodelReadU32AtBytes(bytes, 4) != HMODEL_VERSION &&
+               hmodelReadU32AtBytes(bytes, 4) != HMODEL_VERSION_V5 &&
                hmodelReadU32AtBytes(bytes, 4) != HMODEL_VERSION_V4 &&
                hmodelReadU32AtBytes(bytes, 4) != HMODEL_VERSION_V3 &&
                hmodelReadU32AtBytes(bytes, 4) != HMODEL_VERSION_V2 &&
@@ -575,6 +578,7 @@ pub fun hmodelDecodeBytes(name: String, path: String, bytes: HModelBytes) r: Mod
     var materialBytes = HMODEL_MATERIAL_V1_BYTES
     var expectedChecksum = hmodelReadU32AtBytes(bytes, 48)
     if version == HMODEL_VERSION ||
+       version == HMODEL_VERSION_V5 ||
        version == HMODEL_VERSION_V4 ||
        version == HMODEL_VERSION_V3 ||
        version == HMODEL_VERSION_V2 {
@@ -582,6 +586,7 @@ pub fun hmodelDecodeBytes(name: String, path: String, bytes: HModelBytes) r: Mod
         vertexStride = hmodelReadU32AtBytes(bytes, 44)
         headerBytes = HMODEL_HEADER_BYTES
         if version == HMODEL_VERSION ||
+           version == HMODEL_VERSION_V5 ||
            version == HMODEL_VERSION_V4 {
             materialBytes = HMODEL_MATERIAL_BYTES
         } else {
@@ -591,7 +596,7 @@ pub fun hmodelDecodeBytes(name: String, path: String, bytes: HModelBytes) r: Mod
     }
 
     var vertexBytes = HMODEL_VERTEX_BYTES_LEGACY
-    if version == HMODEL_VERSION {
+    if version == HMODEL_VERSION || version == HMODEL_VERSION_V5 {
         if vertexStride != HMODEL_VERTEX_FLOATS {
             return modelAssetFallback(name, path, HMODEL_ERROR_VERSION)
         }
@@ -629,6 +634,7 @@ pub fun hmodelDecodeBytes(name: String, path: String, bytes: HModelBytes) r: Mod
             material.baseColor.push(cursor.readF32())
         }
         if version == HMODEL_VERSION ||
+           version == HMODEL_VERSION_V5 ||
            version == HMODEL_VERSION_V4 {
             material.emissiveFactor = Array<Float>()
             for component in 0..3 {
@@ -724,11 +730,11 @@ pub fun hmodelDecodeBytes(name: String, path: String, bytes: HModelBytes) r: Mod
         asset.primitives.push(primitive)
     }
 
-    if version == HMODEL_VERSION {
+    if version == HMODEL_VERSION || version == HMODEL_VERSION_V5 {
         cursor.readF32Run(vertexCount * vertexStride, asset.vertices)
     }
     for vertexIndex in 0..vertexCount {
-        if version != HMODEL_VERSION {
+        if version != HMODEL_VERSION && version != HMODEL_VERSION_V5 {
             for component in 0..vertexStride {
                 asset.vertices.push(cursor.readF32())
             }
@@ -816,6 +822,25 @@ pub fun hmodelDecodeBytes(name: String, path: String, bytes: HModelBytes) r: Mod
             clip.channels.push(channel)
         }
         asset.animations.push(clip)
+    }
+
+    // v6 morph targets (flags bit 7): each target's position and normal
+    // deltas for every vertex, in model space.
+    if (flags & HMODEL_FLAG_MORPHED) != 0 {
+        if version != HMODEL_VERSION { cursor.valid = 0 }
+        if cursor.canRead(4) == 0 { cursor.valid = 0 }
+        let morphCount = cursor.readU32()
+        if morphCount <= 0 || morphCount > HMODEL_MAX_MORPH_TARGETS { cursor.valid = 0 }
+        for morphIndex in 0..morphCount {
+            if cursor.canRead(8) == 0 { cursor.valid = 0 }
+            var target = ModelMorphTarget.new()
+            target.nameHash = cursor.readU32()
+            target.defaultWeight = cursor.readF32()
+            if cursor.canRead(vertexCount * 6 * 4) == 0 { cursor.valid = 0 }
+            cursor.readF32Run(vertexCount * 3, target.positions)
+            cursor.readF32Run(vertexCount * 3, target.normals)
+            asset.morphTargets.push(target)
+        }
     }
 
     let decodeValid = cursor.valid

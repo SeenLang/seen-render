@@ -2,7 +2,7 @@ manifest-version = 1
 
 [project]
 name = "seen_render"
-version = "0.1.0"
+version = "0.1.1"
 language = "en"
 description = "Scene culling, hybrid rendering path, mesh clusters, smooth voxels, and model assets/renderer"
 modules = [
@@ -37,7 +37,9 @@ seen_vk = { package = "seen/vk", version = "^0.1.0", allow = ["ffi", "unsafe", "
 [package-grants]
 "seen/math" = ["ffi"]
 "seen/mem" = ["ffi", "unsafe"]
+"seen/sdl3" = ["ffi", "native-link", "unsafe"]
 "seen/vk" = ["ffi", "unsafe", "native-link"]
+"seen/voxel" = ["unsafe"]
 
 [native.dependencies]
 vulkan = {}

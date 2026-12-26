@@ -3,6 +3,7 @@
 let MODEL_ANIMATION_PATH_TRANSLATION = 0
 let MODEL_ANIMATION_PATH_ROTATION = 1
 let MODEL_ANIMATION_PATH_SCALE = 2
+let MODEL_ANIMATION_PATH_WEIGHTS = 3
 let MODEL_ANIMATION_INTERPOLATION_LINEAR = 0
 let MODEL_ANIMATION_INTERPOLATION_STEP = 1
 let MODEL_ANIMATION_INTERPOLATION_CUBIC = 2
@@ -145,6 +146,7 @@ fun modelInstancePreparePose(instance: ModelInstance, asset: ModelAsset) r: Int 
             instance.skinnedGpuVertices.push(asset.gpuVertices.get(valueIndex))
         }
     }
+    modelInstancePrepareMorphWeights(instance, asset)
     return 1
 }
 
@@ -358,6 +360,50 @@ fun modelSkinPrimitive(
 ) r: Int {
     let node = asset.nodes.get(primitive.nodeIndex)
     if node.skinIndex < 0 || node.skinIndex >= instance.skinPoses.length() {
+        // Unskinned primitives only deform for morph targets.
+        if asset.morphTargets.length() == 0 { return 1 }
+        modelInstancePrepareMorphWeights(instance, asset)
+        let endVertex = primitive.firstVertex + primitive.vertexCount
+        var morphVertex = primitive.firstVertex
+        while morphVertex < endVertex {
+            let sourceOffset = morphVertex * HMODEL_VERTEX_FLOATS
+            let outputOffset = morphVertex * HMODEL_GPU_VERTEX_FLOATS
+            let morphOffset = morphVertex * 3
+            var px = asset.vertices.get(sourceOffset)
+            var py = asset.vertices.get(sourceOffset + 1)
+            var pz = asset.vertices.get(sourceOffset + 2)
+            var nx = asset.vertices.get(sourceOffset + 3)
+            var ny = asset.vertices.get(sourceOffset + 4)
+            var nz = asset.vertices.get(sourceOffset + 5)
+            for morphIndex in 0..asset.morphTargets.length() {
+                let morphWeight = instance.morphWeights.get(morphIndex)
+                if morphWeight != 0.0 {
+                    let target = asset.morphTargets.get(morphIndex)
+                    px = px + target.positions.get(morphOffset) * morphWeight
+                    py = py + target.positions.get(morphOffset + 1) * morphWeight
+                    pz = pz + target.positions.get(morphOffset + 2) * morphWeight
+                    nx = nx + target.normals.get(morphOffset) * morphWeight
+                    ny = ny + target.normals.get(morphOffset + 1) * morphWeight
+                    nz = nz + target.normals.get(morphOffset + 2) * morphWeight
+                }
+            }
+            let normalLength = (nx * nx + ny * ny + nz * nz).sqrt()
+            if normalLength > 0.000001 {
+                nx = nx / normalLength
+                ny = ny / normalLength
+                nz = nz / normalLength
+            }
+            instance.skinnedGpuVertices.set(outputOffset, px)
+            instance.skinnedGpuVertices.set(outputOffset + 1, py)
+            instance.skinnedGpuVertices.set(outputOffset + 2, pz)
+            instance.skinnedGpuVertices.set(outputOffset + 3, nx)
+            instance.skinnedGpuVertices.set(outputOffset + 4, ny)
+            instance.skinnedGpuVertices.set(outputOffset + 5, nz)
+            for component in 6..HMODEL_GPU_VERTEX_FLOATS {
+                instance.skinnedGpuVertices.set(outputOffset + component, asset.gpuVertices.get(outputOffset + component))
+            }
+            morphVertex = morphVertex + 1
+        }
         return 1
     }
     let skinPose = instance.skinPoses.get(node.skinIndex)
@@ -368,12 +414,30 @@ fun modelSkinPrimitive(
     while vertexIndex < endVertex {
         let sourceOffset = vertexIndex * HMODEL_VERTEX_FLOATS
         let outputOffset = vertexIndex * HMODEL_GPU_VERTEX_FLOATS
-        let px = asset.vertices.get(sourceOffset)
-        let py = asset.vertices.get(sourceOffset + 1)
-        let pz = asset.vertices.get(sourceOffset + 2)
-        let nx = asset.vertices.get(sourceOffset + 3)
-        let ny = asset.vertices.get(sourceOffset + 4)
-        let nz = asset.vertices.get(sourceOffset + 5)
+        var px = asset.vertices.get(sourceOffset)
+        var py = asset.vertices.get(sourceOffset + 1)
+        var pz = asset.vertices.get(sourceOffset + 2)
+        var nx = asset.vertices.get(sourceOffset + 3)
+        var ny = asset.vertices.get(sourceOffset + 4)
+        var nz = asset.vertices.get(sourceOffset + 5)
+        // Morph targets (ARKit 52 or other blendshapes) add weighted deltas in
+        // model space before skinning.
+        if asset.morphTargets.length() > 0 {
+            modelInstancePrepareMorphWeights(instance, asset)
+            let morphOffset = vertexIndex * 3
+            for morphIndex in 0..asset.morphTargets.length() {
+                let morphWeight = instance.morphWeights.get(morphIndex)
+                if morphWeight != 0.0 {
+                    let target = asset.morphTargets.get(morphIndex)
+                    px = px + target.positions.get(morphOffset) * morphWeight
+                    py = py + target.positions.get(morphOffset + 1) * morphWeight
+                    pz = pz + target.positions.get(morphOffset + 2) * morphWeight
+                    nx = nx + target.normals.get(morphOffset) * morphWeight
+                    ny = ny + target.normals.get(morphOffset + 1) * morphWeight
+                    nz = nz + target.normals.get(morphOffset + 2) * morphWeight
+                }
+            }
+        }
         let tx = asset.vertices.get(
             sourceOffset + HMODEL_VERTEX_TANGENT_OFFSET)
         let ty = asset.vertices.get(
@@ -699,13 +763,11 @@ fun modelAnimationEvaluate(instance: ModelInstance, asset: ModelAsset) r: Int {
 // The pose, node world matrices and joint matrices for the current clip
 // time (and crossfade), without skinning any vertices.
 fun modelAnimationEvaluatePose(instance: ModelInstance, asset: ModelAsset) r: Int {
-    if instance.animationIndex < 0 || instance.animationIndex >= asset.animations.length() {
-        return 0
-    }
     if modelInstancePreparePose(instance, asset) == 0 { return 0 }
     var fromWeight = 0.0
     var saved = Array<Float>()
-    if instance.crossfadeFromIndex >= 0 && instance.crossfadeFromIndex < asset.animations.length() {
+    let hasAnimation = instance.animationIndex >= 0 && instance.animationIndex < asset.animations.length()
+    if hasAnimation && instance.crossfadeFromIndex >= 0 && instance.crossfadeFromIndex < asset.animations.length() {
         fromWeight = modelAnimationCrossfadeFromWeight(instance.crossfadeElapsed, instance.crossfadeDuration)
         if fromWeight > 0.0 {
             for nodeIndex in 0..asset.nodes.length() {
@@ -717,18 +779,24 @@ fun modelAnimationEvaluatePose(instance: ModelInstance, asset: ModelAsset) r: In
     for nodeIndex in 0..asset.nodes.length() {
         instance.poseNodes[nodeIndex].reset(asset.nodes.get(nodeIndex))
     }
-    let clip = asset.animations.get(instance.animationIndex)
-    let loopBlend = modelAnimationLoopBlendWeight(instance, clip.duration)
-    for channelIndex in 0..clip.channels.length() {
-        let channel = clip.channels.get(channelIndex)
-        if channel.nodeIndex >= 0 && channel.nodeIndex < instance.poseNodes.length() {
-            let animationTime = instance.animationTime
-            ref pose = instance.poseNodes[channel.nodeIndex]
-            if loopBlend > 0.0 {
-                modelAnimationApplyChannelBlendedToStart(
-                    pose, channel, animationTime, loopBlend)
+    if hasAnimation {
+        let clip = asset.animations.get(instance.animationIndex)
+        let loopBlend = modelAnimationLoopBlendWeight(instance, clip.duration)
+        for channelIndex in 0..clip.channels.length() {
+            let channel = clip.channels.get(channelIndex)
+            if channel.path == MODEL_ANIMATION_PATH_WEIGHTS {
+                modelAnimationApplyWeightChannel(instance, asset, channel, instance.animationTime, loopBlend)
             } else {
-                modelAnimationApplyChannel(pose, channel, animationTime)
+                if channel.nodeIndex >= 0 && channel.nodeIndex < instance.poseNodes.length() {
+                    let animationTime = instance.animationTime
+                    ref pose = instance.poseNodes[channel.nodeIndex]
+                    if loopBlend > 0.0 {
+                        modelAnimationApplyChannelBlendedToStart(
+                            pose, channel, animationTime, loopBlend)
+                    } else {
+                        modelAnimationApplyChannel(pose, channel, animationTime)
+                    }
+                }
             }
         }
     }
@@ -737,5 +805,31 @@ fun modelAnimationEvaluatePose(instance: ModelInstance, asset: ModelAsset) r: In
     }
     if modelResolvePoseWorldMatrices(instance, asset) == 0 { return 0 }
     if modelUpdateSkinPoseMatrices(instance, asset) == 0 { return 0 }
+    modelInstancePrepareMorphWeights(instance, asset)
     return 1
+}
+
+// Evaluates a clip's morph weight channel: one scalar per morph target,
+// interpolated like any other keyed value and blended toward the first key
+// at a looping clip's seam.
+fun modelAnimationApplyWeightChannel(
+    instance: ModelInstance,
+    asset: ModelAsset,
+    channel: ModelAnimationChannel,
+    time: Float,
+    loopBlend: Float
+) {
+    modelInstancePrepareMorphWeights(instance, asset)
+    let span = modelAnimationFindSpan(channel, time)
+    var width = channel.valueWidth
+    if width > asset.morphTargets.length() { width = asset.morphTargets.length() }
+    if width > instance.morphWeights.length() { width = instance.morphWeights.length() }
+    for targetIndex in 0..width {
+        var value = modelAnimationSampleComponent(channel, span, targetIndex)
+        if loopBlend > 0.0 {
+            let start = modelAnimationValueAt(channel, 0, 1, targetIndex)
+            value = value + (start - value) * loopBlend
+        }
+        instance.morphWeights.set(targetIndex, value)
+    }
 }

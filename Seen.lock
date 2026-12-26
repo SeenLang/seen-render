@@ -1,7 +1,127 @@
 version = 2
-manifest_sha256 = "8f8157b8b0b843cfa507a919599e220b38dfa04abc090dd33ed199b90bf33075"
+manifest_sha256 = "9bbbb9179d2274c01345965a6dc80f4226bc06e6b18894028ee44e81b898e2e9"
 
 [root]
 name = "seen_render"
 version = "0.1.0"
+
+[[root.dependencies]]
+alias = "seen_math"
+package = "seen/math"
+registry_origin = "https://seen.yousef.codes/packages"
+requirement = "^0.1.0"
+resolved_version = "0.1.0"
+resolved_archive_sha256 = "bdbd78368a8361fa44b29e7efc07ee79503b41b73e5adb0edb0216dff836124c"
+allow = ["ffi"]
+
+[[root.dependencies]]
+alias = "seen_mem"
+package = "seen/mem"
+registry_origin = "https://seen.yousef.codes/packages"
+requirement = "^0.1.0"
+resolved_version = "0.1.0"
+resolved_archive_sha256 = "e72d8f364bbf2b7a17dd7eb0a130dc5d69fcc528d218afcc8ce757df57f955e1"
+allow = ["ffi", "unsafe"]
+
+[[root.dependencies]]
+alias = "seen_vk"
+package = "seen/vk"
+registry_origin = "https://seen.yousef.codes/packages"
+requirement = "^0.1.0"
+resolved_version = "0.1.0"
+resolved_archive_sha256 = "9cf9a1e19a1fe823c9238e037c0b09f1edb6f8b71b0b6dccaf23df498e2c5dcc"
+allow = ["ffi", "native-link", "unsafe"]
+
+[[packages]]
+package = "seen/math"
+version = "0.1.0"
+source = "hosted-registry"
+registry_origin = "https://seen.yousef.codes/packages"
+archive_sha256 = "bdbd78368a8361fa44b29e7efc07ee79503b41b73e5adb0edb0216dff836124c"
+target_path = "packages/seen/math/0.1.0/bdbd78368a8361fa44b29e7efc07ee79503b41b73e5adb0edb0216dff836124c/math-0.1.0.seenpkg.tgz"
+metadata_version = 785
+capabilities = ["ffi"]
+grants = ["ffi"]
 dependencies = []
+
+[[packages]]
+package = "seen/mem"
+version = "0.1.0"
+source = "hosted-registry"
+registry_origin = "https://seen.yousef.codes/packages"
+archive_sha256 = "e72d8f364bbf2b7a17dd7eb0a130dc5d69fcc528d218afcc8ce757df57f955e1"
+target_path = "packages/seen/mem/0.1.0/e72d8f364bbf2b7a17dd7eb0a130dc5d69fcc528d218afcc8ce757df57f955e1/mem-0.1.0.seenpkg.tgz"
+metadata_version = 785
+capabilities = ["ffi", "unsafe"]
+grants = ["ffi", "unsafe"]
+dependencies = []
+
+[[packages]]
+package = "seen/sdl3"
+version = "0.1.0"
+source = "hosted-registry"
+registry_origin = "https://seen.yousef.codes/packages"
+archive_sha256 = "a883e2658c3995ec379408049bb6b426abce9cc8662b845871859890a5992f03"
+target_path = "packages/seen/sdl3/0.1.0/a883e2658c3995ec379408049bb6b426abce9cc8662b845871859890a5992f03/sdl3-0.1.0.seenpkg.tgz"
+metadata_version = 785
+capabilities = ["ffi", "native-link", "unsafe"]
+grants = ["ffi", "native-link", "unsafe"]
+dependencies = []
+
+[[packages]]
+package = "seen/vk"
+version = "0.1.0"
+source = "hosted-registry"
+registry_origin = "https://seen.yousef.codes/packages"
+archive_sha256 = "9cf9a1e19a1fe823c9238e037c0b09f1edb6f8b71b0b6dccaf23df498e2c5dcc"
+target_path = "packages/seen/vk/0.1.0/9cf9a1e19a1fe823c9238e037c0b09f1edb6f8b71b0b6dccaf23df498e2c5dcc/vk-0.1.0.seenpkg.tgz"
+metadata_version = 785
+capabilities = ["ffi", "native-link", "unsafe"]
+grants = ["ffi", "native-link", "unsafe"]
+
+[[packages.dependencies]]
+alias = "seen_mem"
+package = "seen/mem"
+registry_origin = "https://seen.yousef.codes/packages"
+requirement = "^0.1.0"
+resolved_version = "0.1.0"
+resolved_archive_sha256 = "e72d8f364bbf2b7a17dd7eb0a130dc5d69fcc528d218afcc8ce757df57f955e1"
+allow = ["ffi", "unsafe"]
+
+[[packages.dependencies]]
+alias = "seen_sdl3"
+package = "seen/sdl3"
+registry_origin = "https://seen.yousef.codes/packages"
+requirement = "^0.1.0"
+resolved_version = "0.1.0"
+resolved_archive_sha256 = "a883e2658c3995ec379408049bb6b426abce9cc8662b845871859890a5992f03"
+allow = ["ffi", "native-link", "unsafe"]
+
+[[packages.dependencies]]
+alias = "seen_voxel"
+package = "seen/voxel"
+registry_origin = "https://seen.yousef.codes/packages"
+requirement = "^0.1.0"
+resolved_version = "0.1.0"
+resolved_archive_sha256 = "352d84a2544199229c6b9716dcee142f7a42342c14d4be2cde34359d6729a9f6"
+allow = ["unsafe"]
+
+[[packages]]
+package = "seen/voxel"
+version = "0.1.0"
+source = "hosted-registry"
+registry_origin = "https://seen.yousef.codes/packages"
+archive_sha256 = "352d84a2544199229c6b9716dcee142f7a42342c14d4be2cde34359d6729a9f6"
+target_path = "packages/seen/voxel/0.1.0/352d84a2544199229c6b9716dcee142f7a42342c14d4be2cde34359d6729a9f6/voxel-0.1.0.seenpkg.tgz"
+metadata_version = 785
+capabilities = ["unsafe"]
+grants = ["unsafe"]
+
+[[packages.dependencies]]
+alias = "seen_mem"
+package = "seen/mem"
+registry_origin = "https://seen.yousef.codes/packages"
+requirement = "^0.1.0"
+resolved_version = "0.1.0"
+resolved_archive_sha256 = "e72d8f364bbf2b7a17dd7eb0a130dc5d69fcc528d218afcc8ce757df57f955e1"
+allow = ["ffi", "unsafe"]

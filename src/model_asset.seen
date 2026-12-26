@@ -15,6 +15,12 @@ let HMODEL_FLAG_VERTEX_COLORS = 8
 let HMODEL_FLAG_TEXTURE_REFERENCES_DROPPED = 16
 let HMODEL_FLAG_EMBEDDED_BASE_COLOR_TEXTURES = 32
 let HMODEL_FLAG_GENERATED_TANGENTS = 64
+// v6: a morph target table (ARKit 52 face blendshapes or any other morphs)
+// follows the animations: targetCount u32, then per target nameHash u32,
+// defaultWeight f32, position deltas vertexCount*3 f32, normal deltas
+// vertexCount*3 f32.
+let HMODEL_FLAG_MORPHED = 128
+let HMODEL_MAX_MORPH_TARGETS = 256
 
 let HMODEL_TEXTURE_FORMAT_RGBA8_SRGB = 1
 let HMODEL_TEXTURE_FORMAT_JPEG_SRGB = 2
@@ -287,6 +293,23 @@ class ModelAnimationClip {
     }
 }
 
+class ModelMorphTarget {
+    var nameHash: Int
+    var defaultWeight: Float
+    // Per-vertex deltas in model space (vertexCount * 3 floats each).
+    var positions: Array<Float>
+    var normals: Array<Float>
+
+    static fun new() r: ModelMorphTarget {
+        return ModelMorphTarget {
+            nameHash: 0,
+            defaultWeight: 0.0,
+            positions: Array<Float>(),
+            normals: Array<Float>()
+        }
+    }
+}
+
 class ModelAsset {
     var name: String
     var path: String
@@ -303,6 +326,7 @@ class ModelAsset {
     var primitives: Array<ModelPrimitive>
     var skins: Array<ModelSkin>
     var animations: Array<ModelAnimationClip>
+    var morphTargets: Array<ModelMorphTarget>
 
     static fun empty(name: String, path: String) r: ModelAsset {
         return ModelAsset {
@@ -320,8 +344,13 @@ class ModelAsset {
             nodes: Array<ModelNode>(),
             primitives: Array<ModelPrimitive>(),
             skins: Array<ModelSkin>(),
-            animations: Array<ModelAnimationClip>()
+            animations: Array<ModelAnimationClip>(),
+            morphTargets: Array<ModelMorphTarget>()
         }
+    }
+
+    fun morphTargetCount() r: Int {
+        return this.morphTargets.length()
     }
 
     fun vertexCount() r: Int {
@@ -443,6 +472,10 @@ class ModelInstance {
     // 1 when a compute pass skins this instance on the GPU; the CPU then
     // only evaluates the pose and joint matrices.
     var gpuSkinned: Int
+    // Morph target weights (asset.morphTargets order); empty until prepared,
+    // then each target's defaultWeight. Weight animation channels and
+    // modelInstanceSetMorphWeight write them.
+    var morphWeights: Array<Float>
 
     static fun new(assetIndex: Int, transform: Array<Float>) r: ModelInstance {
         return ModelInstance {
@@ -473,13 +506,54 @@ class ModelInstance {
             crossfadeFromLoop: 1,
             crossfadeDuration: 0.0,
             crossfadeElapsed: 0.0,
-            gpuSkinned: 0
+            gpuSkinned: 0,
+            morphWeights: Array<Float>()
         }
     }
 
     static fun placed(assetIndex: Int, x: Float, y: Float, z: Float, scale: Float) r: ModelInstance {
         return ModelInstance.new(assetIndex, modelMat4TranslationScale(x, y, z, scale))
     }
+}
+
+// Index of a morph target by its stable name hash, or -1.
+fun modelInstanceFindMorphTarget(asset: ModelAsset, nameHash: Int) r: Int {
+    for index in 0..asset.morphTargets.length() {
+        if asset.morphTargets.get(index).nameHash == nameHash { return index }
+    }
+    return -1
+}
+
+// Ensures an instance has a weight per morph target (the asset's defaults).
+fun modelInstancePrepareMorphWeights(instance: ModelInstance, asset: ModelAsset) {
+    if instance.morphWeights.length() == asset.morphTargets.length() { return }
+    instance.morphWeights = Array<Float>()
+    for index in 0..asset.morphTargets.length() {
+        instance.morphWeights.push(asset.morphTargets.get(index).defaultWeight)
+    }
+}
+
+// Sets one morph weight by target index. Returns 1 when the target exists;
+// the caller re-evaluates the instance (and re-skins it).
+fun modelInstanceSetMorphWeight(instance: ModelInstance, asset: ModelAsset, targetIndex: Int, weight: Float) r: Int {
+    modelInstancePrepareMorphWeights(instance, asset)
+    if targetIndex < 0 || targetIndex >= instance.morphWeights.length() { return 0 }
+    instance.morphWeights.set(targetIndex, weight)
+    return 1
+}
+
+// Sets one morph weight by the target's name hash (ARKit names use the
+// converter's stable hash). Returns 1 when a target has that hash.
+fun modelInstanceSetMorphWeightByName(instance: ModelInstance, asset: ModelAsset, nameHash: Int, weight: Float) r: Int {
+    let index = modelInstanceFindMorphTarget(asset, nameHash)
+    if index < 0 { return 0 }
+    return modelInstanceSetMorphWeight(instance, asset, index, weight)
+}
+
+fun modelInstanceMorphWeight(instance: ModelInstance, asset: ModelAsset, targetIndex: Int) r: Float {
+    modelInstancePrepareMorphWeights(instance, asset)
+    if targetIndex < 0 || targetIndex >= instance.morphWeights.length() { return 0.0 }
+    return instance.morphWeights.get(targetIndex)
 }
 
 fun modelMat4Identity() r: Array<Float> {

@@ -1,0 +1,97 @@
+import seen_render.model_asset
+import seen_render.model_animation
+
+fun approx(a: Float, b: Float) r: Bool {
+    var d = a - b
+    if d < 0.0 { d = 0.0 - d }
+    return d < 0.0001
+}
+
+fun main() r: Int {
+    // One triangle, one skin joint (identity), two morph targets.
+    var asset = ModelAsset.empty("face", "face.hmodel")
+    asset.materials.push(ModelMaterial.new())
+    var node = ModelNode.new()
+    node.skinIndex = 0
+    modelNodeCaptureBaseTransform(node)
+    asset.nodes.push(node)
+    var skin = ModelSkin.new()
+    var joint = ModelSkinJoint.new()
+    joint.nodeIndex = 0
+    joint.inverseBindMatrix = modelMat4Identity()
+    skin.joints.push(joint)
+    asset.skins.push(skin)
+    var prim = ModelPrimitive.new()
+    prim.vertexCount = 3
+    prim.indexCount = 3
+    asset.primitives.push(prim)
+    let pos = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+    for v in 0..3 {
+        asset.vertices.push(pos.get(v * 3))
+        asset.vertices.push(pos.get(v * 3 + 1))
+        asset.vertices.push(pos.get(v * 3 + 2))
+        asset.vertices.push(0.0)
+        asset.vertices.push(0.0)
+        asset.vertices.push(1.0)
+        asset.vertices.push(0.0)
+        asset.vertices.push(0.0)
+        for c in 0..4 { asset.vertices.push(1.0) }
+        for j in 0..4 { asset.vertices.push(0.0) }
+        asset.vertices.push(1.0)
+        for w in 1..4 { asset.vertices.push(0.0) }
+        for t in 0..4 { asset.vertices.push(0.0) }
+    }
+    asset.indices.push(0)
+    asset.indices.push(1)
+    asset.indices.push(2)
+    if modelAssetRebuildGpuVertices(asset) == 0 { return 10 }
+    if modelResolveNodeWorldMatrices(asset) == 0 { return 11 }
+
+    // Target 0: jawOpen moves vertex 0 by +0.5 on y.
+    var jaw = ModelMorphTarget.new()
+    jaw.nameHash = 1001
+    jaw.defaultWeight = 0.0
+    jaw.positions = [0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    jaw.normals = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    asset.morphTargets.push(jaw)
+
+    // Target 1: blink moves vertex 1 by +0.2 on z, default 0.5.
+    var blink = ModelMorphTarget.new()
+    blink.nameHash = 2002
+    blink.defaultWeight = 0.5
+    blink.positions = [0.0, 0.0, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0]
+    blink.normals = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    asset.morphTargets.push(blink)
+
+    var inst = ModelInstance.new(0, modelMat4Identity())
+    if modelAnimationEvaluate(inst, asset) == 0 { return 12 }
+    if not approx(inst.skinnedGpuVertices.get(1), 0.0) { return 13 }
+    if not approx(inst.skinnedGpuVertices.get(HMODEL_GPU_VERTEX_FLOATS + 2), 0.1) { return 14 }
+
+    if modelInstanceSetMorphWeightByName(inst, asset, 1001, 0.6) == 0 { return 15 }
+    if modelAnimationEvaluate(inst, asset) == 0 { return 16 }
+    if not approx(inst.skinnedGpuVertices.get(1), 0.3) { return 17 }
+    if not approx(modelInstanceMorphWeight(inst, asset, 0), 0.6) { return 18 }
+
+    var clip = ModelAnimationClip.new()
+    clip.duration = 1.0
+    var ch = ModelAnimationChannel.new()
+    ch.nodeIndex = 0
+    ch.path = MODEL_ANIMATION_PATH_WEIGHTS
+    ch.interpolation = MODEL_ANIMATION_INTERPOLATION_LINEAR
+    ch.keyCount = 2
+    ch.valueWidth = 2
+    ch.outputCount = 2
+    ch.times = [0.0, 1.0]
+    ch.values = [0.0, 0.0, 1.0, 0.5]
+    clip.channels.push(ch)
+    asset.animations.push(clip)
+    inst.animationIndex = 0
+    inst.loopAnimation = 0
+    inst.animationTime = 0.5
+    if modelAnimationEvaluate(inst, asset) == 0 { return 19 }
+    if not approx(inst.skinnedGpuVertices.get(1), 0.25) { return 20 }
+    if not approx(inst.skinnedGpuVertices.get(HMODEL_GPU_VERTEX_FLOATS + 2), 0.05) { return 21 }
+    println("seen_render morph contract ok")
+    return 0
+}

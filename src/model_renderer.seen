@@ -884,7 +884,7 @@ fun modelGpuPrepareAnimatedInstance(
     let assetIndex = state.instances.get(instanceIndex).assetIndex
     if assetIndex < 0 || assetIndex >= state.resources.length() { return 0 }
     let asset = state.resources.get(assetIndex).asset
-    if asset.skins.length() <= 0 || asset.animations.length() <= 0 { return 1 }
+    if asset.skins.length() <= 0 || (asset.animations.length() <= 0 && asset.morphTargets.length() <= 0) { return 1 }
     if modelInstancePreparePose(state.instances[instanceIndex], asset) == 0 { return 0 }
     ref instanceResource = state.instanceResources[instanceIndex]
     let vertexBytes = asset.gpuVertices.length() * 4
@@ -956,7 +956,8 @@ fun modelGpuVertexBufferForInstance(
     if instance.assetIndex < 0 || instance.assetIndex >= state.resources.length() { return 0 }
     if instanceIndex < state.instanceResources.length() {
         let instanceResource = state.instanceResources.get(instanceIndex)
-        if (instance.animationIndex >= 0 || instance.dynamicVertices == 1) &&
+        let asset = state.resources.get(instance.assetIndex).asset
+        if (instance.animationIndex >= 0 || instance.dynamicVertices == 1 || asset.morphTargets.length() > 0) &&
            instanceResource.uploaded == 1 &&
            frameIndex >= 0 &&
            frameIndex < instanceResource.vertexBuffers.length() {
