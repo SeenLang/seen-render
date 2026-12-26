@@ -16,7 +16,6 @@ modules = [
     "src/model_texture.seen",
     "src/model_renderer.seen",
     "src/video_avi.seen",
-    "src/video_player.seen",
     "src/video_vp8.seen"
 ]
 license = "Apache-2.0"
@@ -31,10 +30,12 @@ assets = []
 capabilities = ["ffi", "unsafe", "native-link"]
 
 [dependencies]
+seen_math = { package = "seen/math", version = "^0.1.0", allow = ["ffi"] }
 seen_mem = { package = "seen/mem", version = "^0.1.0", allow = ["ffi", "unsafe"] }
 seen_vk = { package = "seen/vk", version = "^0.1.0", allow = ["ffi", "unsafe", "native-link"] }
 
 [package-grants]
+"seen/math" = ["ffi"]
 "seen/mem" = ["ffi", "unsafe"]
 "seen/vk" = ["ffi", "unsafe", "native-link"]
 

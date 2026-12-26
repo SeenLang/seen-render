@@ -1,3 +1,4 @@
+import seen_math.runtime.{seen_cos, seen_sin}
 import seen_mem.memory.{MemView, memViewNull}
 // Reusable model asset and instance data shared by engine-backed games.
 
